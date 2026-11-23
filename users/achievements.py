@@ -8,7 +8,7 @@ from itertools import groupby
 from django.db.models import Count, Min, Q, Sum
 from django.db.models.functions import Coalesce
 
-from .models import Post, PostAttendance
+from .models import Post, PostAttendance, User
 from .reputation import Semester, academic_year_range, current_semester, semester_for
 from .utils import is_editor, is_root_editor
 
@@ -190,11 +190,17 @@ def group_by_semester(items):
     return groups
 
 
+def _avatar_url(name):
+    return User._meta.get_field("avatar").storage.url(name) if name else ""
+
+
 def students_summary(user):
     """Students who applied under the reviewer's posts: request count and approved PR."""
     qs = scope_queryset(user, "reviews").order_by()
     rows = (
-        qs.values("user_id", "user__first_name", "user__last_name", "user__group")
+        qs.values(
+            "user_id", "user__first_name", "user__last_name", "user__group", "user__avatar"
+        )
         .annotate(
             count=Count("id"),
             pr=Coalesce(Sum("reputation", filter=Q(status="approved")), 0),
@@ -206,6 +212,9 @@ def students_summary(user):
             "id": r["user_id"],
             "name": f"{r['user__last_name']} {r['user__first_name']}".strip(),
             "group": r["user__group"],
+            "first_name": r["user__first_name"],
+            "last_name": r["user__last_name"],
+            "avatar_url": _avatar_url(r["user__avatar"]),
             "count": r["count"],
             "pr": r["pr"],
         }

@@ -869,8 +869,8 @@ class ReputationSumTests(TestCase):
         self.assertIn('<p class="stat__value">10</p>', html)
         self.assertIn(f"PR за {current_semester().label}:", html)
         html = self.client.get(reverse("users:profile", args=[self.user.pk])).content.decode()
-        self.assertIn("<strong>10</strong> PR за весь час", html)
-        self.assertIn(f"<strong>10</strong> PR, {current_semester().label}", html)
+        self.assertIn('<p class="stat__value">10</p><p class="stat__label">PR за весь час</p>', html)
+        self.assertIn(f'<p class="stat__value">10</p><p class="stat__label">PR, {current_semester().label}</p>', html)
 
 
 class ApprovedAtMigrationTests(TransactionTestCase):
@@ -1679,12 +1679,12 @@ class ProfileTests(TestCase):
     def test_initials_without_avatar_and_avatar_img(self):
         self.client.force_login(self.users["student2"])
         response = self.client.get(self.profile_url("student"))
-        self.assertContains(response, "avatar-initials")
+        self.assertNotContains(response, "<img class=\"avatar")
         s = self.users["student"]
         s.avatar = SimpleUploadedFile("a.png", _image_bytes("PNG"))
         s.save()
         response = self.client.get(self.profile_url("student"))
-        self.assertNotContains(response, "avatar-initials")
+        self.assertContains(response, "<img class=\"avatar")
         self.assertContains(response, s.avatar.url)
 
 
@@ -2078,7 +2078,7 @@ class HelpPageTests(TestCase):
         self.assertContains(response, "Не знайшли відповіді?")
         self.assertContains(
             response,
-            '<a href="mailto:bogdankodinets@gmail.com">bogdankodinets@gmail.com</a>',
+            '<a href="mailto:bogdankodinets@gmail.com" class="btn btn--primary">bogdankodinets@gmail.com</a>',
             html=True,
         )
 

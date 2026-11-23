@@ -270,9 +270,7 @@ export function attachCompressor(input) {
     if (!preview) {
       preview = document.createElement("img");
       preview.alt = "Попередній перегляд фото";
-      preview.className = "avatar-preview";
-      preview.width = preview.height = 120;
-      preview.style.cssText = "border-radius:50%;object-fit:cover;display:block;margin-top:8px";
+      preview.className = "avatar avatar--lg avatar-preview";
       status.insertAdjacentElement("afterend", preview);
     }
     previewUrl = URL.createObjectURL(file);

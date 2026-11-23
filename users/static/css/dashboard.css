@@ -241,22 +241,21 @@ legend { padding: 0; font-size: 13px; font-weight: 500; }
 .faq summary { cursor: pointer; font-weight: 600; min-height: 32px; }
 .faq details[open] > summary { color: var(--primary); }
 
-/* ---- Legacy aliases for pages not yet restyled ---- */
-button { min-height: 44px; padding: 0 16px; font: 600 14px var(--font); cursor: pointer; color: #fff; background: var(--primary); border: 1px solid var(--primary); border-radius: var(--radius-sm); }
-button:hover { background: var(--primary-hover); }
-button.button--danger { background: var(--danger); border-color: var(--danger); }
-.status { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-.status--pending { background: var(--warning-bg); color: var(--warning); }
-.status--approved { background: var(--success-bg); color: var(--success); }
-.status--rejected { background: var(--danger-bg); color: var(--danger); }
-.badge { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--accent); font-size: 13px; font-weight: 700; }
-.stat strong { display: block; font-size: 28px; color: var(--primary); }
-.profile-header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
-.avatar-initials { flex: none; border-radius: 50%; }
+/* ---- Page rules: profile, help, links ---- */
+.profile-card { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
+.profile-card__body { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.profile-card__body .actions { margin-bottom: 4px; }
+.avatar-wrap { position: relative; flex: none; }
+.avatar-edit {
+  position: absolute; right: 4px; bottom: 4px; width: 40px; height: 40px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; color: #fff; background: var(--primary);
+  border: 3px solid var(--surface);
+}
+.avatar-edit:hover { color: #fff; background: var(--primary-hover); }
+.chip--soft { color: var(--primary); background: var(--primary-light); }
+.avatar-preview { margin-top: 8px; }
+.avatar[hidden] { display: none; }
+.check { display: flex; align-items: center; gap: 8px; }
+.check input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
 .home-links { display: flex; flex-wrap: wrap; gap: 8px 16px; }
-.app__main > section { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; }
-.app__main section ul > li { padding: 8px 0; }
-.app__main section ul > li.list-row { padding: 14px 16px; }
-.app__main form[method="get"] { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
-.app__main form[method="get"] :is(select, input:not([type=hidden])) { width: auto; min-width: 140px; }
 .certificate-link { display: inline-block; text-decoration: none; }

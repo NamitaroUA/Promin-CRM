@@ -1,5 +1,5 @@
 <li class="list-row">
-    <span class="avatar" aria-hidden="true"></span>
+    {% include "users/includes/avatar.html" with person=att.user %}
     <div class="list-row__body">
         <a href="{% url 'users:attendance_detail' att.pk %}" class="list-row__title">{{ att.user.last_name }} {{ att.user.first_name }}</a>
         {% if show_post %}<a href="{% url 'users:attendance_detail' att.pk %}" class="list-row__meta">{{ att.post.title }}</a>{% endif %}

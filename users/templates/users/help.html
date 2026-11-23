@@ -7,46 +7,47 @@
 {% block content %}
 <h1>Допомога</h1>
 
-<nav aria-label="Розділи допомоги">
+<nav class="tabs" aria-label="Розділи допомоги">
     {% for key, label in tabs %}
     <a href="?tab={{ key }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
 </nav>
 
-<form method="get" role="search">
-    <input type="hidden" name="tab" value="{{ tab }}">
-    <input type="search" name="q" value="{{ q }}" maxlength="100" aria-label="Пошук у питаннях">
-    <button type="submit">Шукати</button>
-</form>
-
-<section>
-    {% for item in items %}
-    <details>
-        <summary>{{ item.question }}</summary>
-        <p>{{ item.answer|linebreaksbr }}</p>
-    </details>
-    {% empty %}
-    <p>{% if q %}Нічого не знайдено.{% else %}Питань поки немає.{% endif %}</p>
-    {% endfor %}
-</section>
-
-<aside id="pr">
-    <h2>Як нараховується репутація (PR)</h2>
-    <table>
-        <tbody>
-            {% for row in pr_rows %}
-            <tr>
-                <th scope="row">{{ row.label }}</th>
-                <td>{{ row.text }}</td>
-            </tr>
+<div class="split">
+    <section class="split__main card">
+        <form method="get" role="search" class="actions">
+            <input type="hidden" name="tab" value="{{ tab }}">
+            <input type="search" name="q" value="{{ q }}" maxlength="100" aria-label="Пошук у питаннях" class="grow">
+            <button type="submit" class="btn btn--secondary">Шукати</button>
+        </form>
+        <div class="faq">
+            {% for item in items %}
+            <details>
+                <summary>{{ item.question }}</summary>
+                <p>{{ item.answer|linebreaksbr }}</p>
+            </details>
+            {% empty %}
+            <p class="empty">{% if q %}Нічого не знайдено.{% else %}Питань поки немає.{% endif %}</p>
             {% endfor %}
-        </tbody>
-    </table>
-    <p>1-й семестр: 1 серпня – 31 грудня, 2-й: 1 січня – 31 липня. PR зараховується в семестр підтвердження заявки.</p>
-</aside>
+        </div>
+    </section>
 
-<section>
+    <aside id="pr" class="split__side card">
+        <h2>Як нараховується репутація (PR)</h2>
+        <ul>
+            {% for row in pr_rows %}
+            <li class="side-row">
+                <span class="pr">{{ row.label }}</span>
+                <span>{{ row.text }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        <p class="muted">1-й семестр: 1 серпня – 31 грудня, 2-й: 1 січня – 31 липня. PR зараховується в семестр підтвердження заявки.</p>
+    </aside>
+</div>
+
+<section class="card">
     <h2>Не знайшли відповіді?</h2>
-    <p><a href="mailto:{{ support_email }}">{{ support_email }}</a></p>
+    <p><a href="mailto:{{ support_email }}" class="btn btn--primary">{{ support_email }}</a></p>
 </section>
 {% endblock %}

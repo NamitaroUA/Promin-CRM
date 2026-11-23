@@ -9,7 +9,7 @@
 
 <header class="section__head">
     <div class="actions">
-        <span class="avatar avatar--md" aria-hidden="true">{{ attendance.user.first_name|slice:":1" }}{{ attendance.user.last_name|slice:":1" }}</span>
+        {% include "users/includes/avatar.html" with person=attendance.user size="md" %}
         <div>
             <h1>{{ attendance.user.last_name }} {{ attendance.user.first_name }}{% if attendance.user.group %}, {{ attendance.user.group }}{% endif %}</h1>
             <p class="muted">

@@ -64,7 +64,7 @@
         {% for s in students %}
         <li class="side-row">
             <span class="actions">
-                <span class="avatar avatar--sm" aria-hidden="true">{{ s.name|slice:":1" }}</span>
+                {% include "users/includes/avatar.html" with person=s size="sm" %}
                 <span><a href="{{ s.url }}">{{ s.name }}</a>{% if s.group %} ({{ s.group }}){% endif %}<br><span class="muted">{{ s.count }}</span></span>
             </span>
             <span class="text-primary">{{ s.pr }} PR</span>
