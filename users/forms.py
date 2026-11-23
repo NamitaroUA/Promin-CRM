@@ -2,7 +2,9 @@ from django import forms
 from django.db import transaction
 from django.templatetags.static import static
 
-from .models import Attachment, Post, PostAttendance
+from .models import (
+    REPUTATION_CHOICES, REPUTATION_DESCRIPTIONS, Attachment, Post, PostAttendance,
+)
 from .validators import validate_certificate
 
 class PostForm(forms.ModelForm):
@@ -80,3 +82,54 @@ class AttendanceForm(forms.ModelForm):
                 instance.attachments.all().delete()
                 Attachment.objects.create(post_attendance=instance, file=uploaded)
         return instance
+
+
+def _reputation_choices():
+    return [
+        (value, f"{label} — {REPUTATION_DESCRIPTIONS[value]}")
+        for value, label in REPUTATION_CHOICES
+    ]
+
+
+class ApproveForm(forms.Form):
+    """Reviewer's choice of PR; there is deliberately no default."""
+
+    reputation = forms.TypedChoiceField(
+        choices=_reputation_choices(),
+        coerce=int,
+        widget=forms.RadioSelect,
+        required=True,
+        label="Скільки репутації нарахувати?",
+    )
+    comment = forms.CharField(
+        required=False,
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        label="Коментар до нарахування",
+    )
+
+    def clean_comment(self):
+        return (self.cleaned_data.get("comment") or "").strip()
+
+
+class ChangeReputationForm(ApproveForm):
+    pass
+
+
+class RejectForm(forms.Form):
+    reason = forms.CharField(
+        required=False,
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        label="Причина відхилення",
+    )
+
+    def __init__(self, *args, attendance, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.attendance = attendance
+
+    def clean_reason(self):
+        reason = (self.cleaned_data.get("reason") or "").strip()
+        if self.attendance.status == "approved" and not reason:
+            raise forms.ValidationError("Вкажіть причину: заявку вже було підтверджено.")
+        return reason

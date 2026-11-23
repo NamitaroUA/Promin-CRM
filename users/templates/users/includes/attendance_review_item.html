@@ -1,6 +1,6 @@
 <li>
     <a href="{% url 'users:profile' pk=att.user.pk %}">{{ att.user.last_name }} {{ att.user.first_name }}</a>
-    — <span class="status status--{{ att.status }}">{{ att.get_status_display }}</span>, {{ att.created_at }}
+    — <span class="status status--{{ att.status }}">{{ att.get_status_display }}</span>{% if att.status == "approved" and att.reputation is not None %} <span class="badge">{{ att.reputation }} PR</span>{% endif %}, {{ att.created_at }}
     <p>{{ att.description }}</p>
     {% if att.review_comment %}
     <p>Причина відхилення: {{ att.review_comment }}</p>
@@ -10,18 +10,17 @@
     {% endfor %}
     {% if att.user_id != request.user.id %}
     <div class="review-actions">
-    {% if att.status != "approved" %}
-    <form method="post" action="{% url 'users:attendance_approve' att.pk %}">
-        {% csrf_token %}
-        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-        <button type="submit">Підтвердити</button>
-    </form>
+    {% if att.status == "approved" %}
+    <a href="{% url 'users:attendance_change_reputation' att.pk %}?next={{ next|default:request.get_full_path|urlencode:'' }}">Змінити</a>
+    <a href="{% url 'users:attendance_reject' att.pk %}?next={{ next|default:request.get_full_path|urlencode:'' }}">Відхилити</a>
+    {% else %}
+    <a href="{% url 'users:attendance_approve' att.pk %}?next={{ next|default:request.get_full_path|urlencode:'' }}">Підтвердити…</a>
     {% endif %}
-    {% if att.status != "rejected" %}
+    {% if att.status == "pending" %}
     <form method="post" action="{% url 'users:attendance_reject' att.pk %}">
         {% csrf_token %}
         {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-        <textarea name="review_comment" maxlength="500" rows="2" placeholder="Причина відхилення (необов'язково)"></textarea>
+        <textarea name="reason" maxlength="500" rows="2" placeholder="Причина відхилення (необов'язково)"></textarea>
         <button type="submit" class="button--danger">Відхилити</button>
     </form>
     {% endif %}

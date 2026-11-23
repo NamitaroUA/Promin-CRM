@@ -131,14 +131,14 @@ class FAQItemAdmin(ModelAdmin):
 
 @admin.register(PostAttendance)
 class PostAttendanceAdmin(ModelAdmin):
-    list_display = ["user", "post", "status", "created_at", "has_certificate"]
+    list_display = ["user", "post", "status", "reputation", "created_at", "has_certificate"]
     list_filter = ["status", "post__post_type"]
     search_fields = ["user__username", "user__last_name", "user__first_name", "post__title"]
     list_select_related = ["user", "post"]
     raw_id_fields = ["user", "post"]
-    readonly_fields = ["created_at", "last_edit"]
+    # Decisions go through the site so history and required reasons are enforced
+    readonly_fields = ["created_at", "last_edit", "status", "reputation", "approved_at", "review_comment"]
     inlines = [AttachmentInline, AttendanceEventInline]
-    actions = ["approve_selected", "reject_selected"]
     ordering = ["-created_at"]
 
     def get_queryset(self, request):
@@ -148,14 +148,3 @@ class PostAttendanceAdmin(ModelAdmin):
     @admin.display(boolean=True, description="Сертифікат")
     def has_certificate(self, obj):
         return obj.attachment_count > 0
-
-    @admin.action(description="Підтвердити вибрані заявки")
-    def approve_selected(self, request, queryset):
-        # Approving also clears any earlier rejection reason
-        updated = queryset.update(status="approved", review_comment="")
-        self.message_user(request, f"Підтверджено заявок: {updated}.")
-
-    @admin.action(description="Відхилити вибрані заявки")
-    def reject_selected(self, request, queryset):
-        updated = queryset.update(status="rejected")
-        self.message_user(request, f"Відхилено заявок: {updated}.")

@@ -5,6 +5,15 @@ from django.contrib.auth.models import AbstractUser
 # Allowed reputation points (PR) for one approved request
 REPUTATION_CHOICES = [(0, "0 PR"), (5, "5 PR"), (10, "10 PR"), (15, "15 PR"), (20, "20 PR")]
 
+# What each PR value is for (shown next to the choices and on the Help page)
+REPUTATION_DESCRIPTIONS = {
+    0: "Участь підтверджено без нарахування репутації",
+    5: "Участь у заході або мінімальна активність на ньому",
+    10: "Одне з призових місць, суттєвий вклад або допомога в організації",
+    15: "Перше місце, перемога, суттєвий внесок в організацію",
+    20: "Перше місце, перемога, суттєвий внесок в організацію",
+}
+
 
 # Create your models here.
 class User(AbstractUser):

@@ -18,9 +18,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from users.admin import AttachmentAdminForm
+from users import decisions
 from users.forms import AttendanceForm
 from users.utils import can_review_post, is_root_editor
-from users.models import Attachment, Post, PostAttendance, PostImage
+from users.models import Attachment, AttendanceEvent, Post, PostAttendance, PostImage
 from users.reputation import (
     Semester, academic_year_range, current_semester, reputation_between,
     reputation_summary, semester_for,
@@ -184,6 +185,9 @@ class AttendanceFormTests(TestCase):
             form.save(commit=False)
 
 
+DECISION_URLS = ("attendance_approve", "attendance_change_reputation", "attendance_reject")
+
+
 @override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
 class AttendanceViewTests(TestCase):
     @classmethod
@@ -344,34 +348,36 @@ class AttendanceViewTests(TestCase):
     def test_random_student_forbidden(self):
         att = self.make_attendance()
         self.client.force_login(self.other)
-        for name in ("attendance_approve", "attendance_reject"):
+        for name in DECISION_URLS:
             self.assertEqual(self.client.post(self.url(name, att)).status_code, 403)
+            self.assertEqual(self.client.get(self.url(name, att)).status_code, 403)
         att.refresh_from_db()
         self.assertEqual(att.status, "pending")
 
     def test_author_can_approve_and_reject(self):
         att = self.make_attendance()
         self.client.force_login(self.author)
-        response = self.client.post(self.url("attendance_approve", att))
+        response = self.client.post(self.url("attendance_approve", att), {"reputation": "5"})
         self.assertRedirects(response, self.detail_url())
         att.refresh_from_db()
         self.assertEqual(att.status, "approved")
-        self.client.post(self.url("attendance_reject", att))
+        self.client.post(self.url("attendance_reject", att), {"reason": "Помилка"})
         att.refresh_from_db()
         self.assertEqual(att.status, "rejected")
 
     def test_root_editor_can_review_not_own_post(self):
         att = self.make_attendance()
         self.client.force_login(self.root)
-        self.client.post(self.url("attendance_approve", att))
+        self.client.post(self.url("attendance_approve", att), {"reputation": "0"})
         att.refresh_from_db()
         self.assertEqual(att.status, "approved")
 
     def test_root_editor_cannot_decide_own_request(self):
         att = self.make_attendance(user=self.root)
         self.client.force_login(self.root)
-        for name in ("attendance_approve", "attendance_reject"):
+        for name in DECISION_URLS:
             self.assertEqual(self.client.post(self.url(name, att)).status_code, 403)
+            self.assertEqual(self.client.get(self.url(name, att)).status_code, 403)
         att.refresh_from_db()
         self.assertEqual(att.status, "pending")
 
@@ -384,7 +390,7 @@ class AttendanceViewTests(TestCase):
         att.refresh_from_db()
         self.assertEqual(att.status, "rejected")
         self.assertEqual(att.review_comment, "Немає доказів")
-        self.client.post(self.url("attendance_approve", att))
+        self.client.post(self.url("attendance_approve", att), {"reputation": "5"})
         att.refresh_from_db()
         self.assertEqual(att.status, "approved")
         self.assertEqual(att.review_comment, "")
@@ -395,25 +401,21 @@ class AttendanceViewTests(TestCase):
         response = self.client.post(
             self.url("attendance_reject", att), {"review_comment": "a" * 501}
         )
-        self.assertRedirects(response, self.detail_url())
+        self.assertEqual(response.status_code, 400)
         att.refresh_from_db()
         self.assertEqual(att.status, "pending")
-
-    def test_get_on_review_urls_is_405(self):
-        att = self.make_attendance()
-        self.client.force_login(self.author)
-        for name in ("attendance_approve", "attendance_reject"):
-            self.assertEqual(self.client.get(self.url(name, att)).status_code, 405)
+        self.assertEqual(att.events.count(), 0)
 
     def test_next_redirect(self):
         att = self.make_attendance()
         self.client.force_login(self.author)
         response = self.client.post(
-            self.url("attendance_approve", att), {"next": "/dashboard/posts/"}
+            self.url("attendance_approve", att), {"next": "/dashboard/posts/", "reputation": "5"}
         )
         self.assertRedirects(response, "/dashboard/posts/", fetch_redirect_response=False)
         response = self.client.post(
-            self.url("attendance_reject", att), {"next": "https://evil.example/"}
+            self.url("attendance_reject", att),
+            {"next": "https://evil.example/", "reason": "Причина"},
         )
         self.assertRedirects(response, self.detail_url())
 
@@ -590,7 +592,8 @@ class ReviewsPageTests(TestCase):
         page = self.client.get(self.url)
         self.assertContains(page, f'name="next" value="{self.url}"')
         response = self.client.post(
-            reverse("users:attendance_approve", kwargs={"pk": att.pk}), {"next": self.url}
+            reverse("users:attendance_approve", kwargs={"pk": att.pk}),
+            {"next": self.url, "reputation": "0"},
         )
         self.assertRedirects(response, self.url)
         att.refresh_from_db()
@@ -687,28 +690,23 @@ class AdminTests(TestCase):
         response = self.client.get(reverse("admin:users_postattendance_change", args=[att.pk]))
         self.assertEqual(response.status_code, 200)
 
-    def test_approve_selected_clears_review_comment(self):
-        att1 = self.att(status="rejected", review_comment="Невірний сертифікат")
-        att2 = self.att(user=self.admin_user, status="pending", review_comment="Старий коментар")
-        response = self.client.post(
-            reverse("admin:users_postattendance_changelist"),
-            {"action": "approve_selected", "_selected_action": [att1.pk, att2.pk]},
-        )
-        self.assertEqual(response.status_code, 302)
-        for att in (att1, att2):
-            att.refresh_from_db()
-            self.assertEqual(att.status, "approved")
-            self.assertEqual(att.review_comment, "")
+    def test_no_bulk_decision_actions(self):
+        from django.contrib import admin
+        model_admin = admin.site._registry[PostAttendance]
+        response = self.client.get(reverse("admin:users_postattendance_changelist"))
+        self.assertNotContains(response, "approve_selected")
+        self.assertNotContains(response, "reject_selected")
+        self.assertNotIn("approve_selected", model_admin.actions or [])
 
-    def test_reject_selected_sets_rejected(self):
-        att = self.att(status="pending")
-        response = self.client.post(
-            reverse("admin:users_postattendance_changelist"),
-            {"action": "reject_selected", "_selected_action": [att.pk]},
-        )
-        self.assertEqual(response.status_code, 302)
-        att.refresh_from_db()
-        self.assertEqual(att.status, "rejected")
+    def test_decision_fields_read_only(self):
+        from django.contrib import admin
+        model_admin = admin.site._registry[PostAttendance]
+        for field in ("status", "reputation", "approved_at", "review_comment"):
+            self.assertIn(field, model_admin.readonly_fields)
+        self.assertIn("reputation", model_admin.list_display)
+        att = self.att()
+        response = self.client.get(reverse("admin:users_postattendance_change", args=[att.pk]))
+        self.assertNotContains(response, 'name="status"')
 
     def test_inline_form_rejects_too_large_file(self):
         att = self.att()
@@ -1115,3 +1113,210 @@ class MediaCleanupTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             post.delete()
         self.assertFalse(default_storage.exists(new_name))
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class DecisionTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.author = User.objects.create_user(
+            username="author", password="x", first_name="Анна", last_name="Автор"
+        )
+        cls.student = User.objects.create_user(
+            username="student", password="x", first_name="Ігор", last_name="Студент"
+        )
+        cls.stranger = User.objects.create_user(username="stranger", password="x")
+        cls.post = Post.objects.create(title="Олімпіада", author=cls.author)
+
+    def att(self, **kw):
+        return PostAttendance.objects.create(user=self.student, post=self.post, **kw)
+
+    def url(self, name, att):
+        return reverse(f"users:{name}", kwargs={"pk": att.pk})
+
+    def last_event(self, att):
+        return att.events.order_by("-id").first()
+
+    def test_approve_requires_choice(self):
+        att = self.att()
+        self.client.force_login(self.author)
+        response = self.client.post(self.url("attendance_approve", att), {"comment": "x"})
+        self.assertEqual(response.status_code, 400)
+        att.refresh_from_db()
+        self.assertEqual(att.status, "pending")
+        self.assertIsNone(att.reputation)
+        self.assertEqual(att.events.count(), 0)
+        response = self.client.post(self.url("attendance_approve", att), {"reputation": "7"})
+        self.assertEqual(response.status_code, 400)
+
+    def test_get_approve_page_has_no_default(self):
+        att = self.att()
+        self.client.force_login(self.author)
+        response = self.client.get(self.url("attendance_approve", att))
+        self.assertContains(response, "Скільки репутації нарахувати?")
+        self.assertNotContains(response, "checked")
+        self.assertContains(response, "Участь підтверджено без нарахування репутації")
+
+    def test_approve_with_zero(self):
+        att = self.att()
+        self.client.force_login(self.author)
+        response = self.client.post(
+            self.url("attendance_approve", att), {"reputation": "0", "comment": "Ок"}
+        )
+        self.assertEqual(response.status_code, 302)
+        att.refresh_from_db()
+        self.assertEqual(att.status, "approved")
+        self.assertEqual(att.reputation, 0)
+        self.assertIsNotNone(att.approved_at)
+        ev = self.last_event(att)
+        self.assertEqual((ev.action, ev.old_reputation, ev.new_reputation, ev.comment, ev.actor),
+                         ("approved", None, 0, "Ок", self.author))
+        messages_ = [str(m) for m in get_messages(response.wsgi_request)]
+        self.assertIn("Заявку Ігор Студент підтверджено: 0 PR.", messages_)
+
+    def test_change_reputation_keeps_approved_at(self):
+        att = self.att()
+        decisions.approve(att, self.author, 0)
+        att.refresh_from_db()
+        approved_at = att.approved_at
+        self.client.force_login(self.author)
+        response = self.client.post(
+            self.url("attendance_change_reputation", att),
+            {"reputation": "5", "comment": "Допоміг"},
+        )
+        self.assertEqual(response.status_code, 302)
+        att.refresh_from_db()
+        self.assertEqual(att.reputation, 5)
+        self.assertEqual(att.approved_at, approved_at)
+        ev = self.last_event(att)
+        self.assertEqual((ev.action, ev.old_reputation, ev.new_reputation, ev.comment),
+                         ("pr_changed", 0, 5, "Допоміг"))
+        messages_ = [str(m) for m in get_messages(response.wsgi_request)]
+        self.assertIn("PR змінено: 0 → 5.", messages_)
+
+    def test_change_page_initial_and_only_for_approved(self):
+        att = self.att()
+        self.client.force_login(self.author)
+        response = self.client.get(self.url("attendance_change_reputation", att))
+        self.assertRedirects(response, reverse("users:post_detail", args=[self.post.pk]))
+        decisions.approve(att, self.author, 10)
+        response = self.client.get(self.url("attendance_change_reputation", att))
+        self.assertContains(response, "checked")
+
+    def test_approve_page_for_approved_redirects_to_change(self):
+        att = self.att()
+        decisions.approve(att, self.author, 5)
+        self.client.force_login(self.author)
+        response = self.client.get(self.url("attendance_approve", att))
+        self.assertRedirects(
+            response, self.url("attendance_change_reputation", att), fetch_redirect_response=False
+        )
+
+    def test_reject_approved_requires_reason(self):
+        att = self.att()
+        decisions.approve(att, self.author, 5)
+        self.client.force_login(self.author)
+        response = self.client.post(self.url("attendance_reject", att), {"reason": "  "})
+        self.assertEqual(response.status_code, 400)
+        self.assertContains(response, "Вкажіть причину: заявку вже було підтверджено.", status_code=400)
+        att.refresh_from_db()
+        self.assertEqual((att.status, att.reputation), ("approved", 5))
+
+        response = self.client.post(self.url("attendance_reject", att), {"reason": "Підробка"})
+        self.assertEqual(response.status_code, 302)
+        att.refresh_from_db()
+        self.assertEqual(att.status, "rejected")
+        self.assertIsNone(att.reputation)
+        self.assertIsNone(att.approved_at)
+        self.assertEqual(att.review_comment, "Підробка")
+        ev = self.last_event(att)
+        self.assertEqual((ev.action, ev.old_reputation, ev.new_reputation, ev.comment),
+                         ("rejected", 5, None, "Підробка"))
+        self.assertEqual(reputation_between(self.student), 0)
+
+    def test_reject_pending_without_reason(self):
+        att = self.att()
+        self.client.force_login(self.author)
+        self.client.post(self.url("attendance_reject", att))
+        att.refresh_from_db()
+        self.assertEqual(att.status, "rejected")
+        self.assertEqual(self.last_event(att).action, "rejected")
+
+    def test_legacy_review_comment_field_still_works(self):
+        att = self.att()
+        self.client.force_login(self.author)
+        self.client.post(self.url("attendance_reject", att), {"review_comment": "Старе поле"})
+        att.refresh_from_db()
+        self.assertEqual(att.review_comment, "Старе поле")
+
+    def test_reapprove_after_reject_sets_new_approved_at(self):
+        att = self.att()
+        decisions.approve(att, self.author, 5)
+        att.refresh_from_db()
+        first = att.approved_at
+        decisions.reject(att, self.author, "Помилка")
+        decisions.approve(att, self.author, 10)
+        att.refresh_from_db()
+        self.assertGreater(att.approved_at, first)
+        self.assertEqual(att.reputation, 10)
+        self.assertEqual(self.last_event(att).old_reputation, None)
+
+    def test_service_errors(self):
+        att = self.att()
+        with self.assertRaises(ValueError):
+            decisions.change_reputation(att, self.author, 5)
+        decisions.approve(att, self.author, 5)
+        with self.assertRaises(ValueError):
+            decisions.reject(att, self.author, "")
+        with self.assertRaises(ValueError):
+            decisions.record_student_event(att, self.student, "approved")
+        # Approving an approved request acts as a PR change
+        decisions.approve(att, self.author, 10)
+        self.assertEqual(self.last_event(att).action, "pr_changed")
+
+    def test_student_events(self):
+        self.client.force_login(self.student)
+        submit = reverse("users:attendance_submit", args=[self.post.pk])
+        self.client.post(submit, {"description": "v1"})
+        att = PostAttendance.objects.get()
+        self.assertEqual(self.last_event(att).action, "submitted")
+        self.client.post(self.url("attendance_edit", att), {"description": "v2"})
+        self.assertEqual(self.last_event(att).action, "edited")
+        # Simulate an earlier approval, then a rejection and a resubmission
+        decisions.approve(att, self.author, 5)
+        decisions.reject(att, self.author, "Ні")
+        self.client.post(submit, {"description": "v3"})
+        att.refresh_from_db()
+        self.assertEqual(self.last_event(att).action, "resubmitted")
+        self.assertEqual(self.last_event(att).actor, self.student)
+        self.assertEqual(att.status, "pending")
+        self.assertIsNone(att.reputation)
+        self.assertIsNone(att.approved_at)
+
+    def test_history_is_shown(self):
+        att = self.att()
+        decisions.approve(att, self.author, 5, "Молодець")
+        self.client.force_login(self.author)
+        response = self.client.get(self.url("attendance_change_reputation", att))
+        self.assertContains(response, "Молодець")
+        self.assertContains(response, "— → 5 PR")
+
+    def test_review_item_links_per_status(self):
+        att = self.att()
+        detail = reverse("users:post_detail", args=[self.post.pk])
+        self.client.force_login(self.author)
+        response = self.client.get(detail)
+        self.assertContains(response, self.url("attendance_approve", att))
+        self.assertContains(response, "Підтвердити…")
+        self.assertNotContains(response, self.url("attendance_change_reputation", att))
+        decisions.approve(att, self.author, 15)
+        response = self.client.get(detail)
+        self.assertContains(response, "15 PR")
+        self.assertContains(response, self.url("attendance_change_reputation", att))
+        self.assertContains(response, self.url("attendance_reject", att))
+        self.assertNotContains(response, "Підтвердити…")
+        decisions.reject(att, self.author, "Причина X")
+        response = self.client.get(detail)
+        self.assertContains(response, "Причина відхилення: Причина X")
+        self.assertContains(response, "Підтвердити…")

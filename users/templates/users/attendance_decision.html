@@ -1,0 +1,44 @@
+{% extends "users/base.html" %}
+
+{% block title %}
+{% if mode == "approve" %}Підтвердити участь{% elif mode == "change" %}Змінити PR{% else %}Відхилити заявку{% endif %}
+{% endblock %}
+
+{% block content %}
+<h1>{% if mode == "approve" %}Підтвердити участь{% elif mode == "change" %}Змінити PR{% else %}Відхилити заявку{% endif %}</h1>
+<p>
+    <a href="{% url 'users:profile' pk=attendance.user.pk %}">{{ attendance.user.last_name }} {{ attendance.user.first_name }}</a>,
+    <a href="{% url 'users:post_detail' pk=attendance.post.pk %}">{{ attendance.post.title }}</a>
+</p>
+<blockquote>{{ attendance.description }}</blockquote>
+
+<form method="post">
+    {% csrf_token %}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    {{ form.as_p }}
+    {% if mode != "reject" %}
+    {# TODO stage 7: link to the Help page #}
+    <p><a href="#">Правила нарахування — у розділі «Допомога»</a></p>
+    {% endif %}
+    <a href="{% url 'users:post_detail' pk=attendance.post.pk %}">Скасувати</a>
+    <button type="submit"{% if mode == "reject" %} class="button--danger"{% endif %}>{% if mode == "approve" %}Підтвердити{% elif mode == "change" %}Зберегти{% else %}Відхилити{% endif %}</button>
+</form>
+
+<h2>Історія</h2>
+{% if events %}
+<ul>
+    {% for event in events %}
+    <li>
+        {{ event.get_action_display }}, {{ event.created_at }}
+        {% if event.actor %}— {{ event.actor.last_name }} {{ event.actor.first_name }}{% endif %}
+        {% if event.old_reputation is not None or event.new_reputation is not None %}
+        : {% if event.old_reputation is None %}—{% else %}{{ event.old_reputation }}{% endif %} → {% if event.new_reputation is None %}—{% else %}{{ event.new_reputation }}{% endif %} PR
+        {% endif %}
+        {% if event.comment %}<br>{{ event.comment }}{% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p>Записів поки немає.</p>
+{% endif %}
+{% endblock %}

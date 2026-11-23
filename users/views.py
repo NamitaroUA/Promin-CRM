@@ -2,16 +2,19 @@ from .utils import is_editor, is_root_editor, can_review_post
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from .reputation import reputation_summary
-from .forms import PostForm, AttendanceForm
+from . import decisions
+from .forms import ApproveForm, AttendanceForm, ChangeReputationForm, PostForm, RejectForm
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from .models import User, Post, PostAttendance
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Case, Count, IntegerField, Prefetch, Q, Value, When
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_GET, require_POST
+from django.urls import reverse
+from django.utils.http import urlencode
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 # Create your views here.
 
@@ -141,10 +144,17 @@ def attendance_submit(request, pk):
             form.instance.user = request.user
             form.instance.post = post
         # Resubmission after rejection reuses the same row
+        resubmitted = existing is not None
         form.instance.status = "pending"
         form.instance.review_comment = ""
+        form.instance.reputation = None
+        form.instance.approved_at = None
         try:
-            form.save()
+            with transaction.atomic():
+                saved = form.save()
+                decisions.record_student_event(
+                    saved, request.user, "resubmitted" if resubmitted else "submitted"
+                )
         except IntegrityError:
             # Double submit race: the unique constraint caught the duplicate
             messages.error(request, "Ви вже подали заявку на цей пост.")
@@ -171,7 +181,9 @@ def attendance_edit(request, pk):
     if request.method == "POST":
         form = AttendanceForm(request.POST, request.FILES, instance=attendance)
         if form.is_valid():
-            form.save()
+            with transaction.atomic():
+                form.save()
+                decisions.record_student_event(attendance, request.user, "edited")
             messages.success(request, "Заявку оновлено.")
             return redirect("users:post_detail", pk=attendance.post_id)
         status = 400
@@ -217,34 +229,95 @@ def _review_redirect(request, attendance):
     return redirect("users:post_detail", pk=attendance.post_id)
 
 
+def _next_param(request):
+    value = request.POST.get("next") or request.GET.get("next") or ""
+    if value and url_has_allowed_host_and_scheme(
+        value, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return value
+    return ""
+
+
+def _decision_page(request, attendance, mode, form, status=200):
+    context = {
+        "attendance": attendance,
+        "mode": mode,
+        "form": form,
+        "next": _next_param(request),
+        "events": attendance.events.select_related("actor"),
+    }
+    return render(request, "users/attendance_decision.html", context, status=status)
+
+
+def _redirect_to(name, attendance, next_url):
+    url = reverse(name, kwargs={"pk": attendance.pk})
+    if next_url:
+        url = f"{url}?{urlencode({'next': next_url})}"
+    return redirect(url)
+
+
 @login_required
-@require_POST
+@require_http_methods(["GET", "POST"])
 def attendance_approve(request, pk):
     attendance = _load_reviewable_attendance(request, pk)
-    attendance.status = "approved"
-    attendance.review_comment = ""
-    attendance.save(update_fields=["status", "review_comment", "last_edit"])
-    messages.success(
-        request, f"Заявку {attendance.user.get_full_name()} підтверджено."
-    )
-    return _review_redirect(request, attendance)
+    if attendance.status == "approved":
+        return _redirect_to("users:attendance_change_reputation", attendance, _next_param(request))
+    if request.method == "POST":
+        form = ApproveForm(request.POST)
+        if form.is_valid():
+            decisions.approve(
+                attendance, request.user,
+                form.cleaned_data["reputation"], form.cleaned_data["comment"],
+            )
+            messages.success(
+                request,
+                f"Заявку {attendance.user.get_full_name()} підтверджено: "
+                f"{form.cleaned_data['reputation']} PR.",
+            )
+            return _review_redirect(request, attendance)
+        return _decision_page(request, attendance, "approve", form, status=400)
+    return _decision_page(request, attendance, "approve", ApproveForm())
 
 
 @login_required
-@require_POST
+@require_http_methods(["GET", "POST"])
+def attendance_change_reputation(request, pk):
+    attendance = _load_reviewable_attendance(request, pk)
+    if attendance.status != "approved":
+        messages.error(request, "Змінити PR можна лише для підтвердженої заявки.")
+        return redirect("users:post_detail", pk=attendance.post_id)
+    if request.method == "POST":
+        form = ChangeReputationForm(request.POST)
+        if form.is_valid():
+            old = attendance.reputation
+            new = form.cleaned_data["reputation"]
+            decisions.change_reputation(attendance, request.user, new, form.cleaned_data["comment"])
+            messages.success(request, f"PR змінено: {old} → {new}.")
+            return _review_redirect(request, attendance)
+        return _decision_page(request, attendance, "change", form, status=400)
+    form = ChangeReputationForm(initial={"reputation": attendance.reputation})
+    return _decision_page(request, attendance, "change", form)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
 def attendance_reject(request, pk):
     attendance = _load_reviewable_attendance(request, pk)
-    comment = request.POST.get("review_comment", "").strip()
-    if len(comment) > 500:
-        messages.error(request, "Причина відхилення має містити не більше 500 символів.")
-        return _review_redirect(request, attendance)
-    attendance.status = "rejected"
-    attendance.review_comment = comment
-    attendance.save(update_fields=["status", "review_comment", "last_edit"])
-    messages.success(
-        request, f"Заявку {attendance.user.get_full_name()} відхилено."
-    )
-    return _review_redirect(request, attendance)
+    if attendance.status == "rejected":
+        messages.error(request, "Заявку вже відхилено.")
+        return redirect("users:post_detail", pk=attendance.post_id)
+    if request.method == "POST":
+        data = request.POST.copy()
+        # The inline form in the review list still sends "review_comment"
+        if "reason" not in data and "review_comment" in data:
+            data["reason"] = data["review_comment"]
+        form = RejectForm(data, attendance=attendance)
+        if form.is_valid():
+            decisions.reject(attendance, request.user, form.cleaned_data["reason"])
+            messages.success(request, f"Заявку {attendance.user.get_full_name()} відхилено.")
+            return _review_redirect(request, attendance)
+        return _decision_page(request, attendance, "reject", form, status=400)
+    return _decision_page(request, attendance, "reject", RejectForm(attendance=attendance))
 
 
 @login_required
