@@ -10,6 +10,7 @@
 <h1>Вітаю, {{ user.first_name }}!</h1>
 <p>{% now "j E Y" %}, {{ semester.label }}</p>
 
+{% if show_student_block %}
 <section>
     <h2>Репутація</h2>
     <p>PR за {{ reputation.semester_label }}: {{ reputation.semester }}</p>
@@ -28,6 +29,7 @@
     </ul>
     <p><a href="{% url 'users:achievements' %}?status=approved&amp;view=mine">Усі досягнення</a></p>
 </section>
+{% endif %}
 
 {% if is_reviewer %}
 <section>

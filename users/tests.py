@@ -2140,6 +2140,27 @@ class HomeTests(TestCase):
         self.assertNotContains(response, "Потребують рішення")
         self.assertNotContains(response, "Мої найближчі заходи")
 
+    def test_reviewer_without_own_requests_hides_student_block(self):
+        _att(self.users["student"], self.p1)
+        self.login("author")
+        response = self.client.get(self.url)
+        self.assertNotContains(response, "Останні досягнення")
+        self.assertNotContains(response, "Репутація")
+        self.assertContains(response, "Потребують рішення (1)")
+
+    def test_reviewer_with_own_request_sees_student_block(self):
+        _att(self.users["author"], self.p2)
+        self.login("author")
+        response = self.client.get(self.url)
+        self.assertContains(response, "Останні досягнення")
+        self.assertContains(response, "Репутація")
+
+    def test_student_without_requests_sees_student_block(self):
+        self.login("student")
+        response = self.client.get(self.url)
+        self.assertContains(response, "Останні досягнення")
+        self.assertContains(response, "Підтверджених досягнень поки немає.")
+
     def test_new_posts_limited_to_four_newest(self):
         for i in range(5):
             Post.objects.create(title=f"Новий {i}", author=self.users["other"])

@@ -42,7 +42,9 @@ def home(request):
         "new_posts": list(Post.objects.order_by("-created_at", "-id")[:HOME_POSTS]),
         "next": reverse("users:home"),
     }
-    if achievements.is_reviewer(user):
+    reviewer = achievements.is_reviewer(user)
+    context["show_student_block"] = not reviewer or PostAttendance.objects.filter(user=user).exists()
+    if reviewer:
         pending = achievements.scope_queryset(user, "reviews").filter(status="pending")
         context["is_reviewer"] = True
         context["pending_items"] = list(
