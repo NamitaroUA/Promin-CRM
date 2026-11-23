@@ -6,6 +6,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Dashboard{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
 
     {% block extra_css %}
@@ -14,21 +17,25 @@
 </head>
 <body>
 
+    <div class="app">
     {% if user.is_authenticated %}
-    <nav aria-label="Основна навігація" class="dashboard-nav">
-        <a href="{% url 'users:home' %}"{% if nav_current == "home" %} aria-current="page"{% endif %}>Головна</a>
-        <a href="{% url 'users:posts' %}"{% if nav_current == "posts" %} aria-current="page"{% endif %}>Стрічка</a>
-        <a href="{% url 'users:achievements' %}"{% if nav_current == "achievements" %} aria-current="page"{% endif %}>Досягнення{% if nav_pending_count %} <span class="badge">{{ nav_pending_count }}</span>{% endif %}</a>
-        <a href="{% url 'users:help' %}"{% if nav_current == "help" %} aria-current="page"{% endif %}>Допомога</a>
-        <a href="{% url 'users:profile' pk=user.pk %}"{% if nav_current == "profile" %} aria-current="page"{% endif %}>Профіль</a>
-        <form method="post" action="{% url 'logout' %}" class="dashboard-nav__logout">
+    <nav aria-label="Основна навігація" class="app__nav">
+        <span class="app__logo">Промінь</span>
+        <div class="app__menu">
+            <a href="{% url 'users:home' %}"{% if nav_current == "home" %} aria-current="page"{% endif %} class="nav-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Головна</a>
+            <a href="{% url 'users:posts' %}"{% if nav_current == "posts" %} aria-current="page"{% endif %} class="nav-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>Стрічка</a>
+            <a href="{% url 'users:achievements' %}"{% if nav_current == "achievements" %} aria-current="page"{% endif %} class="nav-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4v1a4 4 0 0 0 4 4M16 6h4v1a4 4 0 0 1-4 4M12 13v4M8 21h8M9 17h6"></path></svg>Досягнення{% if nav_pending_count %}<span class="nav-badge">{{ nav_pending_count }}</span>{% endif %}</a>
+            <a href="{% url 'users:help' %}"{% if nav_current == "help" %} aria-current="page"{% endif %} class="nav-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.6M12 17h.01"></path></svg>Допомога</a>
+            <a href="{% url 'users:profile' pk=user.pk %}"{% if nav_current == "profile" %} aria-current="page"{% endif %} class="nav-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>Профіль</a>
+        </div>
+        <form method="post" action="{% url 'logout' %}" class="app__logout">
             {% csrf_token %}
-            <button type="submit">Вийти</button>
+            <button type="submit" class="btn btn--secondary">Вийти</button>
         </form>
     </nav>
     {% endif %}
 
-    <main>
+    <main class="app__main">
         {% if messages %}
         <ul class="messages">
             {% for message in messages %}
@@ -40,6 +47,7 @@
         <p>Пусто... Якщо ви бачите цю сторінку, зверніться до розробника сайту.</p>
         {% endblock %}
     </main>
+    </div>
 
 </body>
 </html>

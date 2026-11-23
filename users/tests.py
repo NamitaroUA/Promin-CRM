@@ -2277,13 +2277,13 @@ class DashboardMenuTests(TestCase):
 
     def test_badge_only_for_reviewers_with_pending(self):
         nav, _ = self.current("author", reverse("users:home"))
-        self.assertIn('<span class="badge">1</span>', nav)
+        self.assertIn('<span class="nav-badge">1</span>', nav)
         nav, _ = self.current("student", reverse("users:home"))
         self.assertNotIn("badge", nav)
         nav, _ = self.current("other", reverse("users:home"))
         self.assertNotIn("badge", nav)
         nav, _ = self.current("root", reverse("users:home"))
-        self.assertIn('<span class="badge">1</span>', nav)
+        self.assertIn('<span class="nav-badge">1</span>', nav)
 
     def test_processor_costs_nothing_without_badge_and_skips_anonymous(self):
         from users.context_processors import navigation

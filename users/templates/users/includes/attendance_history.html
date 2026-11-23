@@ -1,17 +1,17 @@
 <h2>Історія</h2>
 {% if events %}
-<ul>
+<ul class="history">
     {% for event in events %}
-    <li>
+    <li class="history__row">
         {{ event.get_action_display }}, {{ event.created_at }}
         {% if event.actor %}— {{ event.actor.last_name }} {{ event.actor.first_name }}{% endif %}
         {% if event.old_reputation is not None or event.new_reputation is not None %}
         : {% if event.old_reputation is None %}—{% else %}{{ event.old_reputation }}{% endif %} → {% if event.new_reputation is None %}—{% else %}{{ event.new_reputation }}{% endif %} PR
         {% endif %}
-        {% if event.comment %}<br>{{ event.comment }}{% endif %}
+        {% if event.comment %}<p>{{ event.comment }}</p>{% endif %}
     </li>
     {% endfor %}
 </ul>
 {% else %}
-<p>Записів поки немає.</p>
+<p class="muted">Записів поки немає.</p>
 {% endif %}
