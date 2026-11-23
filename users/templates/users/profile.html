@@ -8,7 +8,52 @@
 
 
 {% block content %}
-<h1>Профіль користувача {{ userObj.first_name }} {{ userObj.last_name }}</h1>
-<p>PR за {{ reputation.semester_label }}: {{ reputation.semester }}.<br>PR за весь час: {{ reputation.total }}.<br>Роль: {{ userObj.get_role_display }}.<br>Статус: {{ userObj.get_status_display }}.</p>
+<header class="profile-header">
+    {% if userObj.avatar %}
+    <img src="{{ userObj.avatar.url }}" alt="Фото профілю" width="120" height="120" style="border-radius:50%;object-fit:cover">
+    {% else %}
+    <div class="avatar-initials" aria-hidden="true" style="width:120px;height:120px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:40px;background:#E3F0FB;color:#1769AA">{{ userObj.first_name|slice:":1" }}{{ userObj.last_name|slice:":1" }}</div>
+    {% endif %}
+    <h1>{{ userObj.first_name }} {{ userObj.last_name }}</h1>
+    <p>@{{ userObj.username }}</p>
+    <p>Роль: {{ userObj.get_role_display }}.{% if userObj.group %}<br>Група: {{ userObj.group }}.{% endif %}<br>Статус: {{ userObj.get_status_display }}.{% if show_phone and userObj.phone_number %}<br>Телефон: {{ userObj.phone_number }}{% endif %}</p>
+    {% if userObj.description %}
+    <h2>Про себе</h2>
+    <p>{{ userObj.description|linebreaksbr }}</p>
+    {% endif %}
+    {% if is_own %}<p><a href="{% url 'users:profile_edit' %}">Редагувати профіль</a></p>{% endif %}
+</header>
+
+<div class="stats">
+    <div class="stat"><strong>{{ reputation.semester }}</strong> PR, {{ reputation.semester_label }}</div>
+    <div class="stat"><strong>{{ reputation.total }}</strong> PR за весь час</div>
+    <div class="stat"><strong>{{ approved_count }}</strong> підтверджено</div>
+    {% if is_own %}<div class="stat"><strong>{{ pending_count }}</strong> на розгляді</div>{% endif %}
+</div>
+
+<section>
+    <h2>Досягнення</h2>
+    {% if recent %}
+    <ul>
+        {% for att in recent %}
+        <li>
+            {% if is_own %}<a href="{% url 'users:attendance_detail' att.pk %}">{{ att.post.title }}</a>{% else %}<a href="{% url 'users:post_detail' att.post.pk %}">{{ att.post.title }}</a>{% endif %}
+            <p>{{ att.description }}</p>
+            {% if is_own %}<span class="status status--{{ att.status }}">{{ att.get_status_display }}</span>{% endif %}
+            {% if att.status == "approved" %}
+            {{ att.approved_at|date:"d.m.Y" }}
+            {% if att.reputation is not None %}<span class="badge">{{ att.reputation }} PR</span>{% endif %}
+            {% else %}
+            {{ att.created_at|date:"d.m.Y" }}
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p>Досягнень поки немає.</p>
+    {% endif %}
+    {% if is_own %}<p><a href="{% url 'users:achievements' %}?view=mine">Усі досягнення</a></p>{% endif %}
+</section>
+
 <a href="{% url 'users:home' %}">Повернутися назад</a>
 {% endblock %}

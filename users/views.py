@@ -1,9 +1,9 @@
-from .utils import is_editor, is_root_editor, can_review_post
+from .utils import is_editor, is_root_editor, can_review_post, can_see_phone
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from .reputation import reputation_summary
 from . import achievements, decisions
-from .forms import ApproveForm, AttendanceForm, ChangeReputationForm, PostForm, RejectForm
+from .forms import ApproveForm, AttendanceForm, ChangeReputationForm, PostForm, ProfileForm, RejectForm
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from .models import User, Post, PostAttendance
@@ -13,6 +13,7 @@ from django.core.paginator import Paginator
 from django.http import Http404
 from django.db import IntegrityError, transaction
 from django.db.models import Case, IntegerField, Value, When
+from django.db.models.functions import Coalesce
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.urls import reverse
 from django.utils.http import urlencode
@@ -31,12 +32,43 @@ def home(request):
         context["pending_reviews_count"] = pending.count()
     return render(request, "users/home.html", context)
 
+PROFILE_ACHIEVEMENTS_LIMIT = 10
+
+
 @login_required
 def profile(request, pk):
     userObj = get_object_or_404(User, pk=pk)
-    context = {'userObj': userObj, 'reputation': reputation_summary(userObj)}
+    is_own = userObj.pk == request.user.pk
+    attendances = PostAttendance.objects.filter(user=userObj)
+    counts = achievements.status_counts(attendances)
+    # Other people see only approved requests
+    visible = attendances if is_own else attendances.filter(status="approved")
+    visible = visible.select_related("post").order_by(
+        Coalesce("approved_at", "created_at").desc(), "-id"
+    )
+    context = {
+        'userObj': userObj,
+        'reputation': reputation_summary(userObj),
+        'is_own': is_own,
+        'show_phone': can_see_phone(request.user, userObj),
+        'approved_count': counts["approved"],
+        'pending_count': counts["pending"],
+        'recent': list(visible[:PROFILE_ACHIEVEMENTS_LIMIT]),
+    }
 
     return render(request, "users/profile.html", context)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def profile_edit(request):
+    form = ProfileForm(request.POST or None, request.FILES or None, instance=request.user)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            form.save()
+        messages.success(request, "Профіль оновлено.")
+        return redirect("users:profile", pk=request.user.pk)
+    return render(request, "users/profile_edit.html", {"form": form, "userObj": request.user})
 
 @login_required
 def posts(request):

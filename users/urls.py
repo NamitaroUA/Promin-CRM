@@ -5,6 +5,7 @@ app_name = "users"
 
 urlpatterns = [
     path("home/", views.home, name="home"),
+    path("profile/edit/", views.profile_edit, name="profile_edit"),
     path("<int:pk>/profile/", views.profile, name="profile"),
     path("posts/", views.posts, name="posts"),
     path("posts/<int:pk>/", views.post_detail, name="post_detail"),

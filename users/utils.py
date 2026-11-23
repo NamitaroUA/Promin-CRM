@@ -7,3 +7,13 @@ def is_root_editor(user):
 def can_review_post(user, post):
     # Post author or Root Editor can approve/reject attendance requests
     return post.author_id == user.id or is_root_editor(user)
+
+
+def can_see_phone(viewer, owner):
+    # Phone numbers are visible to their owner, teachers and editors
+    return (
+        viewer.pk == owner.pk
+        or viewer.role == "teacher"
+        or is_editor(viewer)
+        or is_root_editor(viewer)
+    )

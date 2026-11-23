@@ -3,9 +3,9 @@ from django.db import transaction
 from django.templatetags.static import static
 
 from .models import (
-    REPUTATION_CHOICES, REPUTATION_DESCRIPTIONS, Attachment, Post, PostAttendance,
+    REPUTATION_CHOICES, REPUTATION_DESCRIPTIONS, Attachment, Post, PostAttendance, User,
 )
-from .validators import validate_certificate
+from .validators import validate_avatar, validate_certificate
 
 class PostForm(forms.ModelForm):
 
@@ -133,3 +133,43 @@ class RejectForm(forms.Form):
         if self.attendance.status == "approved" and not reason:
             raise forms.ValidationError("Вкажіть причину: заявку вже було підтверджено.")
         return reason
+
+
+class ProfileForm(forms.ModelForm):
+    """Self-service profile editing; the browser compresses the avatar to <= 100 KB."""
+
+    description = forms.CharField(
+        label="Про себе",
+        required=False,
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 4}),
+    )
+    avatar = forms.FileField(
+        required=False,
+        label="Фото профілю",
+        validators=[validate_avatar],
+        help_text="JPG або PNG. Фото буде обрізано до квадрата й стиснуто до 100 КБ.",
+        widget=forms.FileInput(
+            attrs={"accept": ".png,.jpg,.jpeg", "data-compress-avatar": ""}
+        ),
+    )
+    remove_avatar = forms.BooleanField(required=False, label="Видалити фото")
+
+    class Meta:
+        model = User
+        fields = ("description", "phone_number")
+        labels = {"phone_number": "Телефон"}
+
+    def clean_description(self):
+        return (self.cleaned_data.get("description") or "").strip()
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        uploaded = self.cleaned_data.get("avatar")
+        if uploaded:
+            user.avatar = uploaded
+        elif self.cleaned_data.get("remove_avatar"):
+            user.avatar = None
+        if commit:
+            user.save()
+        return user

@@ -20,13 +20,13 @@ from django.utils import timezone
 from users.admin import AttachmentAdminForm
 from users import achievements, decisions
 from users.forms import AttendanceForm
-from users.utils import can_review_post, is_root_editor
+from users.utils import can_review_post, can_see_phone, is_root_editor
 from users.models import Attachment, AttendanceEvent, Post, PostAttendance, PostImage
 from users.reputation import (
     Semester, academic_year_range, current_semester, reputation_between,
     reputation_summary, semester_for,
 )
-from users.validators import validate_certificate
+from users.validators import validate_avatar, validate_certificate
 
 
 def _image_bytes(fmt):
@@ -860,10 +860,12 @@ class ReputationSumTests(TestCase):
     def test_home_and_profile_pages(self):
         self.add(reputation=10, approved_at=timezone.now())
         self.client.force_login(self.user)
-        for url in (reverse("users:home"), reverse("users:profile", args=[self.user.pk])):
-            html = self.client.get(url).content.decode()
-            self.assertIn("PR за весь час: 10", html)
-            self.assertIn(f"PR за {current_semester().label}: 10", html)
+        html = self.client.get(reverse("users:home")).content.decode()
+        self.assertIn("PR за весь час: 10", html)
+        self.assertIn(f"PR за {current_semester().label}: 10", html)
+        html = self.client.get(reverse("users:profile", args=[self.user.pk])).content.decode()
+        self.assertIn("<strong>10</strong> PR за весь час", html)
+        self.assertIn(f"<strong>10</strong> PR, {current_semester().label}", html)
 
 
 class ApprovedAtMigrationTests(TransactionTestCase):
@@ -1592,3 +1594,212 @@ class AttendanceDetailTests(TestCase):
         self.login("root")
         response = self.client.get(reverse("users:attendance_detail", kwargs={"pk": att.pk}))
         self.assertNotContains(response, "Підтвердити…")
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class ProfileTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+        cls.users["teacher"] = get_user_model().objects.create_user(
+            username="teacher", password="x", role="teacher"
+        )
+        cls.post = Post.objects.create(title="Пост профілю", author=cls.users["author"])
+        cls.cur = current_semester()
+
+    def profile_url(self, name):
+        return reverse("users:profile", kwargs={"pk": self.users[name].pk})
+
+    def test_can_see_phone_matrix(self):
+        u = self.users
+        owner = u["student"]
+        self.assertTrue(can_see_phone(owner, owner))
+        self.assertTrue(can_see_phone(u["teacher"], owner))
+        self.assertTrue(can_see_phone(u["author"], owner))  # Editor
+        self.assertTrue(can_see_phone(u["root"], owner))
+        self.assertFalse(can_see_phone(u["student2"], owner))
+
+    def test_phone_visibility_on_page(self):
+        s = self.users["student"]
+        s.phone_number = "+380991112233"
+        s.save()
+        for viewer, visible in [("student", True), ("teacher", True), ("root", True), ("student2", False)]:
+            self.client.force_login(self.users[viewer])
+            response = self.client.get(self.profile_url("student"))
+            self.assertEqual("+380991112233" in response.content.decode(), visible, viewer)
+
+    def test_other_profile_shows_only_approved(self):
+        s = self.users["student"]
+        when = self.cur.start + datetime.timedelta(days=5)
+        p2 = Post.objects.create(title="Пост B", author=self.users["author"])
+        p3 = Post.objects.create(title="Пост C", author=self.users["author"])
+        _att(s, self.post, "approved", approved=when, reputation=10, description="Роль-А")
+        _att(s, p2, "pending", description="Роль-Б")
+        _att(s, p3, "rejected", description="Роль-В")
+        self.client.force_login(self.users["student2"])
+        response = self.client.get(self.profile_url("student"))
+        self.assertContains(response, "Роль-А")
+        self.assertContains(response, "10 PR")
+        self.assertNotContains(response, "Роль-Б")
+        self.assertNotContains(response, "Роль-В")
+        self.assertNotContains(response, "Редагувати профіль")
+        self.assertNotContains(response, "на розгляді")
+        self.assertEqual(response.context["reputation"]["semester"], 10)
+        self.assertEqual(response.context["approved_count"], 1)
+
+    def test_own_profile_shows_all_with_statuses(self):
+        s = self.users["student"]
+        when = self.cur.start + datetime.timedelta(days=5)
+        p2 = Post.objects.create(title="Пост B", author=self.users["author"])
+        p3 = Post.objects.create(title="Пост C", author=self.users["author"])
+        _att(s, self.post, "approved", approved=when, reputation=15, description="Роль-А")
+        _att(s, p2, "pending", description="Роль-Б")
+        _att(s, p3, "rejected", description="Роль-В")
+        self.client.force_login(s)
+        response = self.client.get(self.profile_url("student"))
+        for text in ["Роль-А", "Роль-Б", "Роль-В", "Підтверджено", "Очікує розгляду", "Відхилено",
+                     "Редагувати профіль", "на розгляді"]:
+            self.assertContains(response, text)
+        self.assertEqual(response.context["reputation"]["total"], 15)
+        self.assertEqual(response.context["pending_count"], 1)
+        self.assertContains(response, reverse("users:profile_edit"))
+
+    def test_list_limited_to_ten(self):
+        s = self.users["student"]
+        for i in range(12):
+            _att(s, Post.objects.create(title=f"П{i}", author=self.users["author"]), "approved",
+                 approved=self.cur.start + datetime.timedelta(days=i), reputation=5)
+        self.client.force_login(self.users["student2"])
+        response = self.client.get(self.profile_url("student"))
+        self.assertEqual(len(response.context["recent"]), 10)
+        self.assertEqual(response.context["recent"][0].post.title, "П11")
+
+    def test_initials_without_avatar_and_avatar_img(self):
+        self.client.force_login(self.users["student2"])
+        response = self.client.get(self.profile_url("student"))
+        self.assertContains(response, "avatar-initials")
+        s = self.users["student"]
+        s.avatar = SimpleUploadedFile("a.png", _image_bytes("PNG"))
+        s.save()
+        response = self.client.get(self.profile_url("student"))
+        self.assertNotContains(response, "avatar-initials")
+        self.assertContains(response, s.avatar.url)
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class ProfileEditTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+        cls.url = reverse("users:profile_edit")
+
+    def setUp(self):
+        self.client.force_login(self.users["student"])
+
+    def post(self, **data):
+        data.setdefault("description", "")
+        data.setdefault("phone_number", "")
+        return self.client.post(self.url, data)
+
+    def png(self, name="a.png", size=(20, 20)):
+        buf = io.BytesIO()
+        Image.new("RGB", size, "blue").save(buf, format="PNG")
+        return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+
+    def reload(self):
+        return get_user_model().objects.get(pk=self.users["student"].pk)
+
+    def test_anonymous_redirected(self):
+        self.client.logout()
+        self.assertRedirects(
+            self.client.get(self.url), f"{reverse('login')}?next={self.url}",
+            fetch_redirect_response=False,
+        )
+
+    def test_edits_only_own_profile(self):
+        other = self.users["student2"]
+        self.post(description="Мій опис", phone_number="123", username="hacked", pk=other.pk)
+        other.refresh_from_db()
+        self.assertEqual(other.description, "")
+        me = self.reload()
+        self.assertEqual(me.description, "Мій опис")
+        self.assertEqual(me.username, "student")
+
+    def test_save_description_and_phone(self):
+        response = self.post(description="  Про мене  ", phone_number="+380501234567")
+        self.assertRedirects(response, reverse("users:profile", kwargs={"pk": self.users["student"].pk}))
+        me = self.reload()
+        self.assertEqual((me.description, me.phone_number), ("Про мене", "+380501234567"))
+        self.assertIn("Профіль оновлено.", [str(m) for m in get_messages(response.wsgi_request)])
+
+    def test_readonly_fields_ignored(self):
+        self.post(first_name="Хакер", role="teacher", status="graduated", group="X1")
+        me = self.reload()
+        self.assertEqual((me.first_name, me.role, me.status, me.group), ("Ігор", "student", "studying", ""))
+
+    def test_description_too_long(self):
+        response = self.post(description="а" * 501)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.reload().description, "")
+
+    def test_avatar_upload(self):
+        response = self.post(avatar=self.png())
+        self.assertEqual(response.status_code, 302)
+        me = self.reload()
+        self.assertTrue(me.avatar.name.startswith("avatars/"))
+        self.assertTrue(default_storage.exists(me.avatar.name))
+
+    def test_avatar_too_large(self):
+        big = SimpleUploadedFile("a.png", _image_bytes("PNG") + b"0" * 102400)
+        response = self.post(avatar=big)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("avatar", response.context["form"].errors)
+        self.assertFalse(self.reload().avatar)
+
+    def test_avatar_not_an_image(self):
+        response = self.post(avatar=SimpleUploadedFile("a.png", b"text"))
+        self.assertIn("avatar", response.context["form"].errors)
+        self.assertFalse(self.reload().avatar)
+
+    def test_remove_avatar_deletes_file_after_commit(self):
+        self.post(avatar=self.png())
+        name = self.reload().avatar.name
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.post(remove_avatar="on")
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(self.reload().avatar)
+        self.assertFalse(default_storage.exists(name))
+
+    def test_replace_avatar_deletes_old_file(self):
+        self.post(avatar=self.png("one.png"))
+        old = self.reload().avatar.name
+        with self.captureOnCommitCallbacks(execute=True):
+            self.post(avatar=self.png("two.png", size=(30, 30)))
+        new = self.reload().avatar.name
+        self.assertNotEqual(old, new)
+        self.assertFalse(default_storage.exists(old))
+        self.assertTrue(default_storage.exists(new))
+
+    def test_new_avatar_wins_over_remove(self):
+        self.post(avatar=self.png(), remove_avatar="on")
+        self.assertTrue(self.reload().avatar)
+
+    def test_page_includes_script_and_attribute(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, "data-compress-avatar")
+        self.assertContains(response, "certificate_compress.js")
+        self.assertContains(response, "Змінює лише адміністратор")
+
+
+class ValidateAvatarTests(SimpleTestCase):
+    def test_valid_and_invalid(self):
+        validate_avatar(SimpleUploadedFile("a.png", _image_bytes("PNG")))
+        validate_avatar(SimpleUploadedFile("a.webp", _image_bytes("WEBP")))
+        with self.assertRaises(ValidationError):
+            validate_avatar(SimpleUploadedFile("a.png", b"not image"))
+        with self.assertRaises(ValidationError):
+            validate_avatar(SimpleUploadedFile("a.png", _image_bytes("PNG") + b"0" * 102400))
+        with self.assertRaises(ValidationError):
+            buf = io.BytesIO()
+            Image.new("RGB", (5, 5)).save(buf, format="GIF")
+            validate_avatar(SimpleUploadedFile("a.png", buf.getvalue()))

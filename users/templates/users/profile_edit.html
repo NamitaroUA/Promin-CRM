@@ -1,0 +1,30 @@
+{% extends "users/base.html" %}
+
+{% load static %}
+
+{% block title %}
+Редагування профілю
+{% endblock %}
+
+{% block content %}
+<h1>Редагування профілю</h1>
+
+<p>
+    {{ userObj.first_name }} {{ userObj.last_name }}, @{{ userObj.username }}<br>
+    Роль: {{ userObj.get_role_display }}{% if userObj.group %}, група: {{ userObj.group }}{% endif %}, статус: {{ userObj.get_status_display }}.<br>
+    Ім'я, роль, група й статус. Змінює лише адміністратор.
+</p>
+
+{% if userObj.avatar %}
+<p><img src="{{ userObj.avatar.url }}" alt="Поточне фото" width="120" height="120" style="border-radius:50%;object-fit:cover"></p>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Зберегти</button>
+</form>
+<script type="module" src="{% static 'js/certificate_compress.js' %}"></script>
+
+<a href="{% url 'users:profile' pk=userObj.pk %}">Повернутися до профілю</a>
+{% endblock %}
