@@ -5,23 +5,46 @@
 {% endblock %}
 
 {% block content %}
-<h1>{% if mode == "approve" %}Підтвердити участь{% elif mode == "change" %}Змінити PR{% else %}Відхилити заявку{% endif %}</h1>
-<p>
-    <a href="{% url 'users:profile' pk=attendance.user.pk %}">{{ attendance.user.last_name }} {{ attendance.user.first_name }}</a>,
-    <a href="{% url 'users:post_detail' pk=attendance.post.pk %}">{{ attendance.post.title }}</a>
-</p>
-<blockquote>{{ attendance.description }}</blockquote>
+<div class="dialog section">
+<section class="card section">
+    <div>
+        <h1 class="h-dialog">{% if mode == "approve" %}Підтвердити участь{% elif mode == "change" %}Змінити PR{% else %}Відхилити заявку{% endif %}</h1>
+        <p class="muted">
+            <a href="{% url 'users:profile' pk=attendance.user.pk %}">{{ attendance.user.last_name }} {{ attendance.user.first_name }}</a>
+            ·
+            <a href="{% url 'users:post_detail' pk=attendance.post.pk %}">{{ attendance.post.title }}</a>
+        </p>
+    </div>
+    <blockquote class="quote">{{ attendance.description }}</blockquote>
 
-<form method="post">
-    {% csrf_token %}
-    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-    {{ form.as_p }}
-    {% if mode != "reject" %}
-    <p><a href="{% url 'users:help' %}?tab=teacher#pr">Правила нарахування — у розділі «Допомога»</a></p>
-    {% endif %}
-    <a href="{% url 'users:post_detail' pk=attendance.post.pk %}">Скасувати</a>
-    <button type="submit"{% if mode == "reject" %} class="button--danger"{% endif %}>{% if mode == "approve" %}Підтвердити{% elif mode == "change" %}Зберегти{% else %}Відхилити{% endif %}</button>
-</form>
+    <form method="post" class="form-stack">
+        {% csrf_token %}
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+        {% if mode == "reject" %}
+        {{ form.as_p }}
+        {% else %}
+        {{ form.non_field_errors }}
+        <fieldset>
+            <legend>{{ form.reputation.label }}</legend>
+            {{ form.reputation.errors }}
+            <div class="pr-options">{{ form.reputation }}</div>
+        </fieldset>
+        <p>
+            <label for="{{ form.comment.id_for_label }}">{{ form.comment.label }}</label>
+            {{ form.comment.errors }}
+            {{ form.comment }}
+        </p>
+        <p><a href="{% url 'users:help' %}?tab=teacher#pr">Правила нарахування — у розділі «Допомога»</a></p>
+        {% endif %}
+        <div class="actions actions--end">
+            <a href="{% url 'users:post_detail' pk=attendance.post.pk %}" class="btn btn--secondary">Скасувати</a>
+            <button type="submit" class="btn {% if mode == "reject" %}btn--danger{% else %}btn--primary{% endif %}">{% if mode == "approve" %}Підтвердити{% elif mode == "change" %}Зберегти{% else %}Відхилити{% endif %}</button>
+        </div>
+    </form>
+</section>
 
-{% include "users/includes/attendance_history.html" %}
+<section class="card">
+    {% include "users/includes/attendance_history.html" %}
+</section>
+</div>
 {% endblock %}

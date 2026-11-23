@@ -11,42 +11,42 @@
 {% endif %}
 
 <div class="stats">
-    <div class="stat"><strong>{{ reputation.semester }}</strong> PR, {{ reputation.semester_label }}</div>
-    <div class="stat"><strong>{{ reputation.total }}</strong> PR за весь час</div>
-    <div class="stat"><strong>{{ approved_count }}</strong> підтверджено</div>
-    <div class="stat"><strong>{{ pending_count }}</strong> на розгляді</div>
+    <div class="stat"><p class="stat__label">PR, {{ reputation.semester_label }}</p><p class="stat__value">{{ reputation.semester }}</p></div>
+    <div class="stat"><p class="stat__label">PR за весь час</p><p class="stat__value">{{ reputation.total }}</p></div>
+    <div class="stat"><p class="stat__label">підтверджено</p><p class="stat__value">{{ approved_count }}</p></div>
+    <div class="stat"><p class="stat__label">на розгляді</p><p class="stat__value">{{ pending_count }}</p></div>
 </div>
 
 {% include "users/includes/achievements_tabs.html" %}
 
-<form method="get">
+<form method="get" class="filters">
     {% for name, value in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
     {% include "users/includes/achievements_period.html" %}
-    <button type="submit">Застосувати</button>
+    <button type="submit" class="btn btn--primary">Застосувати</button>
 </form>
 
+<div class="list">
 {% for semester, rows, total in groups %}
-<section>
-    <h2>{{ semester.label }} · {{ total }} PR</h2>
-    <ul>
-        {% for att in rows %}
-        <li>
-            {% for attachment in att.attachments.all %}
-            {% include "users/includes/certificate.html" %}
-            {% endfor %}
-            <a href="{% url 'users:attendance_detail' att.pk %}">{{ att.post.title }}</a>
-            — {{ att.post.get_post_type_display }}{% if att.post.starts_at %}, {% include "users/includes/event_dates.html" with post=att.post %}{% endif %}
-            <p>{{ att.description }}</p>
-            <span class="status status--{{ att.status }}">{{ att.get_status_display }}</span>
-            {% if att.status == "rejected" and att.review_comment %}<p>Причина відхилення: {{ att.review_comment }}</p>{% endif %}
-            <span class="badge">{% if att.status == "approved" and att.reputation is not None %}{{ att.reputation }} PR{% else %}—{% endif %}</span>
-        </li>
+    <div class="list-group">{{ semester.label }} · {{ total }} PR</div>
+    {% for att in rows %}
+    <div class="list-row">
+        {% for attachment in att.attachments.all %}
+        {% include "users/includes/certificate.html" %}
         {% endfor %}
-    </ul>
-</section>
+        <div class="list-row__body">
+            <a href="{% url 'users:attendance_detail' att.pk %}" class="list-row__title">{{ att.post.title }}</a>
+            <span class="list-row__meta">{{ att.post.get_post_type_display }}{% if att.post.starts_at %}, {% include "users/includes/event_dates.html" with post=att.post %}{% endif %}</span>
+            <p class="muted">{{ att.description }}</p>
+            {% if att.status == "rejected" and att.review_comment %}<p class="text-danger">Причина відхилення: {{ att.review_comment }}</p>{% endif %}
+        </div>
+        <span class="chip chip--{{ att.status }}">{{ att.get_status_display }}</span>
+        {% if att.status == "approved" and att.reputation is not None %}<span class="pr">{{ att.reputation }} PR</span>{% else %}<span class="muted">—</span>{% endif %}
+    </div>
+    {% endfor %}
 {% empty %}
-<p>Заявок немає.</p>
+    <p class="empty">Заявок немає.</p>
 {% endfor %}
+</div>
 
-<a href="{% url 'users:home' %}">Повернутися назад</a>
+<p><a href="{% url 'users:home' %}">Повернутися назад</a></p>
 {% endblock %}

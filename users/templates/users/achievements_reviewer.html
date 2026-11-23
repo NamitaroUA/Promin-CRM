@@ -5,14 +5,13 @@
 {% endblock %}
 
 {% block content %}
-<h1>Досягнення</h1>
+<div class="section__head">
+    <h1>Досягнення</h1>
+    {% include "users/includes/achievements_tabs.html" %}
+</div>
 <p><a href="{{ mine_url }}">Мої досягнення</a></p>
 
-{% include "users/includes/achievements_tabs.html" %}
-
-<div class="achievements-layout">
-<div class="achievements-main">
-<form method="get">
+<form method="get" class="filters">
     {% for name, value in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
     <label>Студент
         <select name="student">
@@ -27,10 +26,13 @@
         </select>
     </label>
     {% include "users/includes/achievements_period.html" %}
-    <button type="submit">Застосувати</button>
-    <a href="{{ reset_url }}">Скинути</a>
+    <button type="submit" class="btn btn--primary">Застосувати</button>
+    <a href="{{ reset_url }}" class="btn btn--ghost">Скинути</a>
 </form>
 
+<div class="split">
+<div class="split__main section">
+<div class="card list">
 {% if page_obj %}
 <ul>
     {% for att in page_obj %}
@@ -38,34 +40,41 @@
     {% endfor %}
 </ul>
 {% else %}
-<p>Заявок немає.</p>
+<p class="empty">Заявок немає.</p>
 {% endif %}
+</div>
 
 {% if page_obj.has_other_pages %}
 <nav class="pagination">
     {% if page_obj.has_previous %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Назад</a>{% endif %}
-    <span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+    <span class="muted">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
     {% if page_obj.has_next %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Далі</a>{% endif %}
 </nav>
 {% endif %}
 </div>
 
-<aside class="achievements-students">
+<aside class="split__side card">
     <h2>Студенти</h2>
-    <form method="get">
+    <form method="get" class="actions">
         {% for name, value in q_hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
-        <input type="search" name="q" value="{{ filters.q }}" aria-label="Пошук студента">
-        <button type="submit">Знайти</button>
+        <input type="search" name="q" value="{{ filters.q }}" aria-label="Пошук студента" class="grow">
+        <button type="submit" class="btn btn--secondary">Знайти</button>
     </form>
     <ul>
         {% for s in students %}
-        <li><a href="{{ s.url }}">{{ s.name }}</a>{% if s.group %} ({{ s.group }}){% endif %}: {{ s.count }}, {{ s.pr }} PR</li>
+        <li class="side-row">
+            <span class="actions">
+                <span class="avatar avatar--sm" aria-hidden="true">{{ s.name|slice:":1" }}</span>
+                <span><a href="{{ s.url }}">{{ s.name }}</a>{% if s.group %} ({{ s.group }}){% endif %}<br><span class="muted">{{ s.count }}</span></span>
+            </span>
+            <span class="text-primary">{{ s.pr }} PR</span>
+        </li>
         {% empty %}
-        <li>Студентів немає.</li>
+        <li class="empty">Студентів немає.</li>
         {% endfor %}
     </ul>
 </aside>
 </div>
 
-<a href="{% url 'users:home' %}">Повернутися назад</a>
+<p><a href="{% url 'users:home' %}">Повернутися назад</a></p>
 {% endblock %}

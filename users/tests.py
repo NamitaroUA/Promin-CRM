@@ -1554,7 +1554,7 @@ class AttendanceDetailTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Роль-учасника")
         self.assertContains(response, "Перейти до посту")
-        self.assertContains(response, "max-height: 480px")
+        self.assertContains(response, "thumb--lg")
         self.assertContains(response, "Редагувати заявку")
         self.assertContains(response, "Відкликати заявку")
         self.assertNotContains(response, "Підтвердити…")
