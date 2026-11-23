@@ -53,6 +53,18 @@ img { max-width: 100%; }
 .app__logout { margin: 0; }
 .app__logout .btn { min-height: 36px; padding: 0 12px; font-size: 12px; }
 
+/* Phones: one compact bar. Logo and logout share the first line, the five items fill the second. */
+@media (max-width: 640px) {
+  .app__nav { flex: 0 0 100%; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 12px; }
+  .app__logo { flex: none; }
+  .app__menu { order: 1; flex: 0 0 100%; justify-content: space-between; gap: 4px; }
+  .app__logout { order: 0; margin: 0 0 0 auto; }
+  .app__logout .btn { min-height: 32px; padding: 0 8px; font-size: 13px; color: var(--primary); background: transparent; border-color: transparent; }
+  .app__logout .btn:hover { color: var(--primary-hover); background: var(--primary-light); border-color: transparent; }
+  .nav-item { flex: 1 1 0; min-width: 0; width: auto; padding: 6px 0; font-size: 10px; }
+  .nav-item svg { width: 20px; height: 20px; }
+}
+
 /* ---- Cards ---- */
 .card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 24px; }
 .card--flush { padding: 0; overflow: hidden; }
@@ -226,6 +238,9 @@ legend { padding: 0; font-size: 13px; font-weight: 500; }
 .h-dialog { font-size: 22px; }
 .quote { margin: 0; padding: 14px; border-radius: 12px; background: var(--bg); font-weight: 500; overflow-wrap: anywhere; }
 .pr-options > div { display: flex; flex-direction: column; gap: 10px; }
+.side-row > .actions { flex: 1 1 0; min-width: 0; }
+.side-row > .actions > :not(.avatar) { min-width: 0; overflow-wrap: anywhere; }
+.side-row > .text-primary { white-space: nowrap; flex: none; }
 
 /* ---- Messages ---- */
 .messages { display: flex; flex-direction: column; gap: 8px; }
