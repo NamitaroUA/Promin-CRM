@@ -17,8 +17,7 @@
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     {{ form.as_p }}
     {% if mode != "reject" %}
-    {# TODO stage 7: link to the Help page #}
-    <p><a href="#">Правила нарахування — у розділі «Допомога»</a></p>
+    <p><a href="{% url 'users:help' %}?tab=teacher#pr">Правила нарахування — у розділі «Допомога»</a></p>
     {% endif %}
     <a href="{% url 'users:post_detail' pk=attendance.post.pk %}">Скасувати</a>
     <button type="submit"{% if mode == "reject" %} class="button--danger"{% endif %}>{% if mode == "approve" %}Підтвердити{% elif mode == "change" %}Зберегти{% else %}Відхилити{% endif %}</button>

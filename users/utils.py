@@ -17,3 +17,8 @@ def can_see_phone(viewer, owner):
         or is_editor(viewer)
         or is_root_editor(viewer)
     )
+
+
+def sees_teacher_help(user):
+    # Teacher role OR Editor / Root Editor group
+    return user.role == "teacher" or is_editor(user) or is_root_editor(user)

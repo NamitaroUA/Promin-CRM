@@ -14,6 +14,20 @@
 </head>
 <body>
 
+    {% if user.is_authenticated %}
+    <nav aria-label="Основна навігація" class="dashboard-nav">
+        <a href="{% url 'users:home' %}"{% if nav_current == "home" %} aria-current="page"{% endif %}>Головна</a>
+        <a href="{% url 'users:posts' %}"{% if nav_current == "posts" %} aria-current="page"{% endif %}>Стрічка</a>
+        <a href="{% url 'users:achievements' %}"{% if nav_current == "achievements" %} aria-current="page"{% endif %}>Досягнення{% if nav_pending_count %} <span class="badge">{{ nav_pending_count }}</span>{% endif %}</a>
+        <a href="{% url 'users:help' %}"{% if nav_current == "help" %} aria-current="page"{% endif %}>Допомога</a>
+        <a href="{% url 'users:profile' pk=user.pk %}"{% if nav_current == "profile" %} aria-current="page"{% endif %}>Профіль</a>
+        <form method="post" action="{% url 'logout' %}" class="dashboard-nav__logout">
+            {% csrf_token %}
+            <button type="submit">Вийти</button>
+        </form>
+    </nav>
+    {% endif %}
+
     <main>
         {% if messages %}
         <ul class="messages">

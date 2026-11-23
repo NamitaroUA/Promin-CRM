@@ -16,6 +16,7 @@ urlpatterns = [
     path("attendance/<int:pk>/withdraw/", views.attendance_withdraw, name="attendance_withdraw"),
     path("achievements/", views.achievements_page, name="achievements"),
     path("attendance/<int:pk>/", views.attendance_detail, name="attendance_detail"),
+    path("help/", views.help_page, name="help"),
     path("reviews/", views.reviews, name="reviews"),
     path("attendance/<int:pk>/approve/", views.attendance_approve, name="attendance_approve"),
     path("attendance/<int:pk>/reputation/", views.attendance_change_reputation, name="attendance_change_reputation"),

@@ -1,18 +1,18 @@
-from .utils import is_editor, is_root_editor, can_review_post, can_see_phone
+from .utils import is_editor, is_root_editor, can_review_post, can_see_phone, sees_teacher_help
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from .reputation import reputation_summary
+from .reputation import current_semester, reputation_summary
 from . import achievements, decisions
 from .forms import ApproveForm, AttendanceForm, ChangeReputationForm, PostForm, ProfileForm, RejectForm
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
-from .models import User, Post, PostAttendance
+from .models import REPUTATION_DESCRIPTIONS, FAQItem, User, Post, PostAttendance
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.http import Http404
 from django.db import IntegrityError, transaction
-from django.db.models import Case, IntegerField, Value, When
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.db.models.functions import Coalesce
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.urls import reverse
@@ -21,16 +21,88 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 # Create your views here.
 
+HOME_ACHIEVEMENTS = 3
+HOME_POSTS = 4
+HOME_PENDING = 5
+SUPPORT_EMAIL = "bogdankodinets@gmail.com"
+
+
 @login_required
 def home(request):
-    context = {"reputation": reputation_summary(request.user)}
-    root = is_root_editor(request.user)
-    if root or is_editor(request.user):
-        pending = PostAttendance.objects.filter(status="pending")
-        if not root:
-            pending = pending.filter(post__author=request.user)
-        context["pending_reviews_count"] = pending.count()
+    user = request.user
+    context = {
+        "reputation": reputation_summary(user),
+        "semester": current_semester(),
+        "my_pending_count": PostAttendance.objects.filter(user=user, status="pending").count(),
+        "last_achievements": list(
+            PostAttendance.objects.filter(user=user, status="approved")
+            .select_related("post")
+            .order_by("-approved_at", "-id")[:HOME_ACHIEVEMENTS]
+        ),
+        "new_posts": list(Post.objects.order_by("-created_at", "-id")[:HOME_POSTS]),
+        "next": reverse("users:home"),
+    }
+    if achievements.is_reviewer(user):
+        pending = achievements.scope_queryset(user, "reviews").filter(status="pending")
+        context["is_reviewer"] = True
+        context["pending_items"] = list(
+            pending.select_related("user", "post")
+            .prefetch_related("attachments")
+            .order_by("created_at", "id")[:HOME_PENDING]
+        )
+        context["upcoming_posts"] = list(
+            Post.objects.filter(author=user, starts_at__gte=timezone.now())
+            .order_by("starts_at", "id")[:HOME_POSTS]
+        )
     return render(request, "users/home.html", context)
+
+
+HELP_TABS = [("general", "Загальні"), ("student", "Для студентів"), ("teacher", "Для викладачів")]
+HELP_AUDIENCE = {"general": "all", "student": "student", "teacher": "teacher"}
+
+
+def _reputation_rows():
+    """PR values with their descriptions; consecutive equal descriptions share one row."""
+    rows = []
+    for value, text in REPUTATION_DESCRIPTIONS.items():
+        if rows and rows[-1]["text"] == text:
+            rows[-1]["last"] = value
+        else:
+            rows.append({"first": value, "last": value, "text": text})
+    for row in rows:
+        row["label"] = (
+            f"{row['first']} PR" if row["first"] == row["last"]
+            else f"{row['first']}–{row['last']} PR"
+        )
+    return rows
+
+
+@login_required
+@require_GET
+def help_page(request):
+    user = request.user
+    teacher_access = sees_teacher_help(user)
+    tabs = [(key, label) for key, label in HELP_TABS if key != "teacher" or teacher_access]
+    tab = request.GET.get("tab")
+    if tab not in dict(tabs):
+        tab = "teacher" if teacher_access else "student"
+        # Only an absent/unknown tab falls back to the role default; a forbidden
+        # teacher tab shows the general one
+        if request.GET.get("tab") == "teacher":
+            tab = "general"
+    query = (request.GET.get("q") or "").strip()[:100]
+    items = FAQItem.objects.filter(is_published=True, audience=HELP_AUDIENCE[tab])
+    if query:
+        items = items.filter(Q(question__icontains=query) | Q(answer__icontains=query))
+    return render(request, "users/help.html", {
+        "tabs": tabs,
+        "tab": tab,
+        "q": query,
+        "items": items.order_by("order", "id"),
+        "pr_rows": _reputation_rows(),
+        "support_email": SUPPORT_EMAIL,
+    })
+
 
 PROFILE_ACHIEVEMENTS_LIMIT = 10
 

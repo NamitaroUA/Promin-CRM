@@ -224,3 +224,10 @@ def event_options(user):
     else:
         posts = Post.objects.filter(author=user)
     return list(posts.only("id", "title").order_by("-created_at", "-id"))
+
+
+def pending_count(user):
+    """Pending requests the user can decide on (0 for non-reviewers); one COUNT query."""
+    if is_root_editor(user):
+        return PostAttendance.objects.filter(status="pending").count()
+    return PostAttendance.objects.filter(status="pending", post__author=user).count()

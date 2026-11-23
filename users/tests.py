@@ -1,5 +1,6 @@
 import datetime
 import io
+import re
 from unittest import mock
 
 from PIL import Image
@@ -21,7 +22,10 @@ from users.admin import AttachmentAdminForm
 from users import achievements, decisions
 from users.forms import AttendanceForm
 from users.utils import can_review_post, can_see_phone, is_root_editor
-from users.models import Attachment, AttendanceEvent, Post, PostAttendance, PostImage
+from django.apps import apps as django_apps
+from users.models import (
+    REPUTATION_DESCRIPTIONS, Attachment, AttendanceEvent, FAQItem, Post, PostAttendance, PostImage,
+)
 from users.reputation import (
     Semester, academic_year_range, current_semester, reputation_between,
     reputation_summary, semester_for,
@@ -1493,21 +1497,18 @@ class AchievementsPageTests(TestCase):
         response = self.client.get(reverse("users:reviews"))
         self.assertRedirects(response, f"{self.url}?status=pending", fetch_redirect_response=False)
 
-    def test_home_links(self):
+    def test_home_pending_links(self):
         _att(self.users["student"], self.p1)
         _att(self.users["student2"], self.p2)
         home = reverse("users:home")
         self.login("author")
         response = self.client.get(home)
-        self.assertContains(response, "Заявки на підтвердження (1)")
+        self.assertContains(response, "Потребують рішення (1)")
         self.assertContains(response, f'href="{self.url}?status=pending"')
-        self.assertContains(response, ">Досягнення</a>")
         self.login("root")
-        self.assertContains(self.client.get(home), "Заявки на підтвердження (2)")
+        self.assertContains(self.client.get(home), "Потребують рішення (2)")
         self.login("student")
-        response = self.client.get(home)
-        self.assertNotContains(response, "Заявки на підтвердження")
-        self.assertContains(response, ">Досягнення</a>")
+        self.assertNotContains(self.client.get(home), "Потребують рішення")
 
     def test_approve_with_next_returns_to_list(self):
         att = _att(self.users["student"], self.p1)
@@ -1985,3 +1986,294 @@ class PostPagesTests(TestCase):
             response = self.client.get(reverse(name, args=args))
             self.assertEqual(response.status_code, 200)
             self.assertNotContains(response, " · ")
+
+
+# --- Stage 7-8: help page, home overview, dashboard menu ---
+
+HELP_URL = "users:help"
+
+
+class HelpPageTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+        User = get_user_model()
+        cls.teacher = User.objects.create_user(username="teach", password="x", role="teacher")
+        cls.url = reverse(HELP_URL)
+
+    def get(self, name, **params):
+        user = self.teacher if name == "teach" else self.users[name]
+        self.client.force_login(user)
+        return self.client.get(self.url, params)
+
+    def test_login_required(self):
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+
+    def test_default_tab_per_role(self):
+        self.assertEqual(self.get("student").context["tab"], "student")
+        self.assertEqual(self.get("teach").context["tab"], "teacher")
+        self.assertEqual(self.get("author").context["tab"], "teacher")
+        self.assertEqual(self.get("root").context["tab"], "teacher")
+
+    def test_student_cannot_open_teacher_tab(self):
+        response = self.get("student", tab="teacher")
+        self.assertEqual(response.context["tab"], "general")
+        self.assertNotIn("teacher", [key for key, _ in response.context["tabs"]])
+        self.assertNotContains(response, "Як підтвердити участь і нарахувати PR?")
+
+    def test_teachers_see_all_tabs(self):
+        for name in ("teach", "author", "root"):
+            response = self.get(name, tab="student")
+            self.assertEqual(response.context["tab"], "student")
+            self.assertEqual(
+                [key for key, _ in response.context["tabs"]], ["general", "student", "teacher"]
+            )
+        self.assertContains(self.get("teach", tab="teacher"), "Як підтвердити участь і нарахувати PR?")
+
+    def test_unknown_tab_falls_back_to_default(self):
+        self.assertEqual(self.get("student", tab="x")["Content-Type"][:9], "text/html")
+        self.assertEqual(self.get("student", tab="x").context["tab"], "student")
+
+    def test_faq_filtered_by_audience(self):
+        general = self.get("student", tab="general")
+        self.assertContains(general, "Що таке «Промінь»?")
+        self.assertNotContains(general, "Як подати заявку на участь?")
+        student = self.get("student", tab="student")
+        self.assertContains(student, "Як подати заявку на участь?")
+        self.assertNotContains(student, "Що таке «Промінь»?")
+        self.assertContains(student, "<details>")
+
+    def test_unpublished_hidden_and_order(self):
+        FAQItem.objects.filter(audience="all").delete()
+        FAQItem.objects.create(question="Друге", answer="b", audience="all", order=2)
+        FAQItem.objects.create(question="Перше", answer="a", audience="all", order=1)
+        FAQItem.objects.create(question="Сховане", answer="c", audience="all", order=0, is_published=False)
+        items = list(self.get("student", tab="general").context["items"])
+        self.assertEqual([i.question for i in items], ["Перше", "Друге"])
+
+    def test_search_within_tab(self):
+        response = self.get("student", tab="student", q="Сертифікат".lower())
+        self.assertEqual([i.question for i in response.context["items"]], ["Як подати заявку на участь?"])
+        self.assertContains(response, 'value="сертифікат"')
+        response = self.get("student", tab="student", q="Root Editor")
+        self.assertEqual(list(response.context["items"]), [])
+        self.assertContains(response, "Нічого не знайдено.")
+
+    def test_pr_table_and_semesters(self):
+        response = self.get("student")
+        rows = response.context["pr_rows"]
+        self.assertEqual([r["label"] for r in rows], ["0 PR", "5 PR", "10 PR", "15–20 PR"])
+        self.assertContains(response, 'id="pr"')
+        self.assertContains(response, "Як нараховується репутація (PR)")
+        self.assertContains(response, REPUTATION_DESCRIPTIONS[5])
+        self.assertContains(
+            response,
+            "1-й семестр: 1 серпня – 31 грудня, 2-й: 1 січня – 31 липня. "
+            "PR зараховується в семестр підтвердження заявки.",
+        )
+
+    def test_mailto(self):
+        response = self.get("student")
+        self.assertContains(response, "Не знайшли відповіді?")
+        self.assertContains(
+            response,
+            '<a href="mailto:bogdankodinets@gmail.com">bogdankodinets@gmail.com</a>',
+            html=True,
+        )
+
+    def test_decision_page_links_to_help(self):
+        att = _att(self.users["student"], Post.objects.create(title="П", author=self.users["author"]))
+        self.client.force_login(self.users["author"])
+        response = self.client.get(reverse("users:attendance_approve", kwargs={"pk": att.pk}))
+        self.assertContains(response, f'href="{self.url}?tab=teacher#pr"')
+
+
+class InitialFaqMigrationTests(TestCase):
+    def test_counts_per_audience(self):
+        counts = {
+            audience: FAQItem.objects.filter(audience=audience).count()
+            for audience in ("all", "student", "teacher")
+        }
+        self.assertEqual(counts, {"all": 3, "student": 4, "teacher": 5})
+        self.assertEqual(
+            list(FAQItem.objects.filter(audience="teacher").values_list("order", flat=True)),
+            [1, 2, 3, 4, 5],
+        )
+
+    def test_reverse_deletes_only_initial_items(self):
+        import importlib
+        migration = importlib.import_module("users.migrations.0007_initial_faq")
+        FAQItem.objects.create(question="Своє питання", answer="x", audience="all")
+        migration.delete_faq(django_apps, None)
+        self.assertEqual(list(FAQItem.objects.values_list("question", flat=True)), ["Своє питання"])
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class HomeTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+        cls.url = reverse("users:home")
+        cls.p1 = Post.objects.create(title="Мій пост", author=cls.users["author"])
+        cls.p2 = Post.objects.create(title="Чужий пост", author=cls.users["other"])
+
+    def login(self, name):
+        self.client.force_login(self.users[name])
+
+    def test_student_blocks(self):
+        student = self.users["student"]
+        now = timezone.now()
+        _att(student, self.p1, "approved", approved=now, reputation=10)
+        _att(student, self.p2, "approved", approved=now - datetime.timedelta(days=500), reputation=5)
+        _att(student, Post.objects.create(title="Ще", author=self.users["other"]))
+        self.login("student")
+        response = self.client.get(self.url)
+        self.assertContains(response, "Вітаю, Ігор!")
+        self.assertContains(response, current_semester().label)
+        self.assertContains(response, f"PR за {current_semester().label}: 10")
+        self.assertContains(response, "PR за весь час: 15")
+        self.assertContains(response, "Мої заявки на розгляді: 1")
+        self.assertEqual(
+            [a.post.title for a in response.context["last_achievements"]], ["Мій пост", "Чужий пост"]
+        )
+        self.assertContains(response, "— 10 PR")
+        self.assertNotContains(response, "Потребують рішення")
+        self.assertNotContains(response, "Мої найближчі заходи")
+
+    def test_new_posts_limited_to_four_newest(self):
+        for i in range(5):
+            Post.objects.create(title=f"Новий {i}", author=self.users["other"])
+        self.login("student")
+        titles = [p.title for p in self.client.get(self.url).context["new_posts"]]
+        self.assertEqual(titles, ["Новий 4", "Новий 3", "Новий 2", "Новий 1"])
+
+    def test_new_post_shows_cover_and_dates(self):
+        post = Post.objects.create(
+            title="З датою", author=self.users["other"],
+            starts_at=timezone.make_aware(datetime.datetime(2026, 12, 5, 10, 0)),
+        )
+        post.cover = SimpleUploadedFile("c.png", _image_bytes("PNG"), content_type="image/png")
+        post.save()
+        self.login("student")
+        response = self.client.get(self.url)
+        self.assertContains(response, post.cover.url)
+        self.assertContains(response, "5 грудня 2026, 10:00")
+
+    def test_reviewer_sees_only_own_pending(self):
+        _att(self.users["student"], self.p1)
+        _att(self.users["student2"], self.p2)
+        _att(self.users["student2"], Post.objects.create(title="Третій", author=self.users["author"]), "approved")
+        self.login("author")
+        response = self.client.get(self.url)
+        self.assertEqual([a.post.title for a in response.context["pending_items"]], ["Мій пост"])
+        self.assertContains(response, "Потребують рішення (1)")
+        self.assertContains(response, reverse("users:attendance_approve", kwargs={"pk": response.context["pending_items"][0].pk}))
+        self.assertContains(response, "?next=%2Fdashboard%2Fhome%2F")
+        self.assertContains(response, "Створити пост")
+        self.login("root")
+        response = self.client.get(self.url)
+        self.assertEqual(len(response.context["pending_items"]), 2)
+        self.assertContains(response, "Потребують рішення (2)")
+
+    def test_pending_items_limited_to_five(self):
+        for i in range(7):
+            student = get_user_model().objects.create_user(username=f"s{i}", password="x")
+            _att(student, self.p1)
+        self.login("author")
+        response = self.client.get(self.url)
+        self.assertEqual(len(response.context["pending_items"]), 5)
+        self.assertContains(response, "Потребують рішення (7)")
+
+    def test_upcoming_events_are_own_and_future(self):
+        now = timezone.now()
+        day = datetime.timedelta(days=1)
+        for title, owner, delta in [
+            ("Минуле", "author", -3 * day), ("Моє 2", "author", 2 * day), ("Моє 1", "author", day),
+            ("Чуже", "other", day),
+        ]:
+            Post.objects.create(title=title, author=self.users[owner], starts_at=now + delta)
+        self.login("author")
+        response = self.client.get(self.url)
+        self.assertEqual([p.title for p in response.context["upcoming_posts"]], ["Моє 1", "Моє 2"])
+        self.assertContains(response, "Мої найближчі заходи")
+
+    def test_query_count_does_not_grow(self):
+        def add(n, prefix):
+            for i in range(n):
+                student = get_user_model().objects.create_user(username=f"{prefix}{i}", password="x")
+                att = _att(student, self.p1)
+                Attachment.objects.create(post_attendance=att, file=SimpleUploadedFile("a.pdf", PDF_BYTES))
+        self.login("author")
+        add(1, "a")
+        with CaptureQueriesContext(connection) as ctx:
+            self.client.get(self.url)
+        add(4, "b")
+        with self.assertNumQueries(len(ctx)):
+            self.client.get(self.url)
+
+
+class DashboardMenuTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+        cls.post = Post.objects.create(title="Пост", author=cls.users["author"])
+        cls.att = _att(cls.users["student"], cls.post)
+
+    def current(self, name, url):
+        """The single menu link marked with aria-current."""
+        self.client.force_login(self.users[name])
+        html = self.client.get(url).content.decode()
+        nav = html[html.index('<nav aria-label="Основна навігація"'):]
+        nav = nav[:nav.index("</nav>")]
+        marked = re.findall(r'<a href="([^"]+)" aria-current="page"', nav)
+        return nav, marked
+
+    def test_menu_links_and_current_item(self):
+        pk = self.users["student"].pk
+        cases = [
+            (reverse("users:home"), reverse("users:home")),
+            (reverse("users:posts"), reverse("users:posts")),
+            (reverse("users:post_detail", args=[self.post.pk]), reverse("users:posts")),
+            (reverse("users:achievements"), reverse("users:achievements")),
+            (reverse("users:attendance_detail", args=[self.att.pk]), reverse("users:achievements")),
+            (reverse(HELP_URL), reverse(HELP_URL)),
+            (reverse("users:profile", args=[pk]), reverse("users:profile", args=[pk])),
+            (reverse("users:profile_edit"), reverse("users:profile", args=[pk])),
+        ]
+        for page, expected in cases:
+            nav, marked = self.current("student", page)
+            self.assertEqual(marked, [expected], page)
+        for label in ("Головна", "Стрічка", "Досягнення", "Допомога", "Профіль"):
+            self.assertIn(f">{label}", nav)
+
+    def test_logout_is_post_form(self):
+        nav, _ = self.current("student", reverse("users:home"))
+        self.assertRegex(nav, r'<form method="post" action="/accounts/logout/"[^>]*>\s*<input type="hidden" name="csrfmiddlewaretoken"')
+        self.assertIn("Вийти", nav)
+        response = self.client.post(reverse("logout"))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.client.get(reverse("users:home")).status_code, 302)
+
+    def test_badge_only_for_reviewers_with_pending(self):
+        nav, _ = self.current("author", reverse("users:home"))
+        self.assertIn('<span class="badge">1</span>', nav)
+        nav, _ = self.current("student", reverse("users:home"))
+        self.assertNotIn("badge", nav)
+        nav, _ = self.current("other", reverse("users:home"))
+        self.assertNotIn("badge", nav)
+        nav, _ = self.current("root", reverse("users:home"))
+        self.assertIn('<span class="badge">1</span>', nav)
+
+    def test_processor_costs_nothing_without_badge_and_skips_anonymous(self):
+        from users.context_processors import navigation
+        request = mock.Mock(user=mock.Mock(is_authenticated=False))
+        self.assertEqual(navigation(request), {})
+        # Lazy: no query until the value is read
+        request = mock.Mock(user=self.users["author"], resolver_match=None)
+        with self.assertNumQueries(0):
+            context = navigation(request)
+        self.assertIsNone(context["nav_current"])
+        self.assertEqual(context["nav_pending_count"], 1)
+
+    def test_login_page_has_no_menu(self):
+        self.assertNotContains(self.client.get(reverse("login")), "Основна навігація")
