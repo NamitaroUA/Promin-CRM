@@ -8,22 +8,26 @@
 {% endblock %}
 
 {% block content %}
-
 {% if user|is_editor %}
-<a href="{% url 'users:post_new' %}">Створити новий пост</a>
+<div class="actions">
+    <a href="{% url 'users:post_new' %}" class="btn btn--primary">Створити новий пост</a>
+</div>
 {% endif %}
 
+<div class="posts">
+    {% for post in posts_list %}
+    <article class="post-card">
+        {% if post.cover %}
+        <img src="{{ post.cover.url }}" alt="">
+        {% endif %}
+        <div class="post-card__body">
+            <div class="post-card__meta"><span class="chip">{{ post.get_post_type_display }}</span>{% if post.starts_at %} {% include "users/includes/event_dates.html" %}{% endif %}</div>
+            <h2><a href="{% url 'users:post_detail' pk=post.pk %}">{{ post.title }}</a></h2>
+            <p>{{ post.description|truncatewords:30 }}</p>
+        </div>
+    </article>
+    {% endfor %}
+</div>
 
-{% for post in posts_list %}
-<article>
-    {% if post.cover %}
-    <img src="{{ post.cover.url }}" alt="" style="width:100%;max-width:480px;height:200px;object-fit:cover">
-    {% endif %}
-    <p>{{ post.get_post_type_display }}{% if post.starts_at %} · {% include "users/includes/event_dates.html" %}{% endif %}</p>
-    <h2><a href="{% url 'users:post_detail' pk=post.pk %}">{{ post.title }}</a></h2>
-    <p>{{ post.description|truncatewords:30 }}</p>
-</article>
-{% endfor %}
-
-<a href="{% url 'users:home' %}">Повернутися назад</a>
+<p><a href="{% url 'users:home' %}">Повернутися назад</a></p>
 {% endblock %}

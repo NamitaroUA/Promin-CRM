@@ -9,36 +9,38 @@
 
 {% block content %}
 {% if user|is_editor and post.author == user %}
-<a href="{% url 'users:post_edit' pk=post.pk %}">Редагувати</a>
-{% endif %}
-
-{% if post.cover %}
-<img src="{{ post.cover.url }}" alt="" style="width:100%;max-height:320px;object-fit:cover">
-{% endif %}
-<p>{{ post.get_post_type_display }}{% if post.starts_at %} · {% include "users/includes/event_dates.html" %}{% endif %}</p>
-<h2>{{ post.title }}</h2>
-<p>{{ post.description }}</p>
-{% with images=post.images.all %}
-{% if images %}
-<div style="display:flex;gap:12px;flex-wrap:wrap">
-    {% for image in images %}
-    <a href="{{ image.image.url }}" target="_blank" rel="noopener"><img src="{{ image.image.url }}" alt="" style="height:120px;width:160px;object-fit:cover"></a>
-    {% endfor %}
+<div class="actions">
+    <a href="{% url 'users:post_edit' pk=post.pk %}" class="btn btn--secondary">Редагувати</a>
 </div>
 {% endif %}
-{% endwith %}
-{% if post.author %}
-<p>Автор: <a href="{% url 'users:profile' pk=post.author.pk %}">{{ post.author.last_name }} {{ post.author.first_name }}</a></p>
-{% else %}
-<p>Автор: користувача видалено</p>
-{% endif %}
-<p>Створено: {{ post.created_at }}</p>
-<p>Редаговано: {{ post.last_edit }}</p>
+
+<article class="card card--flush">
+    {% if post.cover %}
+    <img src="{{ post.cover.url }}" alt="" class="card__cover card__cover--tall">
+    {% endif %}
+    <div class="card__body section">
+        <div class="post-card__meta"><span class="chip">{{ post.get_post_type_display }}</span>{% if post.starts_at %} {% include "users/includes/event_dates.html" %}{% endif %}</div>
+        <h1>{{ post.title }}</h1>
+        <p class="muted">{% if post.author %}Автор: <a href="{% url 'users:profile' pk=post.author.pk %}">{{ post.author.last_name }} {{ post.author.first_name }}</a>{% else %}Автор: користувача видалено{% endif %}</p>
+        <p class="muted">Створено: {{ post.created_at }}</p>
+        <p class="muted">Редаговано: {{ post.last_edit }}</p>
+        <p>{{ post.description }}</p>
+        {% with images=post.images.all %}
+        {% if images %}
+        <div class="gallery">
+            {% for image in images %}
+            <a href="{{ image.image.url }}" target="_blank" rel="noopener"><img src="{{ image.image.url }}" alt=""></a>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+    </div>
+</article>
 
 {% if my_attendance %}
-<section>
-    <h3>Ваша заявка</h3>
-    <p>Статус: <span class="status status--{{ my_attendance.status }}">{{ my_attendance.get_status_display }}</span></p>
+<div class="card section">
+    <h2>Ваша заявка</h2>
+    <p>Статус: <span class="chip chip--{{ my_attendance.status }}">{{ my_attendance.get_status_display }}</span></p>
     {% if my_attendance.status == "rejected" and my_attendance.review_comment %}
     <p>Причина відхилення: {{ my_attendance.review_comment }}</p>
     {% endif %}
@@ -46,44 +48,46 @@
     {% for attachment in my_attendance.attachments.all %}
     {% include "users/includes/certificate.html" %}
     {% endfor %}
-    {% if my_attendance.status == "pending" %}
-    <a href="{% url 'users:attendance_edit' my_attendance.pk %}">Редагувати заявку</a>
-    {% endif %}
-    {% if my_attendance.status == "pending" or my_attendance.status == "rejected" %}
-    <form method="post" action="{% url 'users:attendance_withdraw' my_attendance.pk %}">
-        {% csrf_token %}
-        <button type="submit" class="button--danger">Відкликати заявку</button>
-    </form>
-    {% endif %}
-</section>
+    <div class="actions">
+        {% if my_attendance.status == "pending" %}
+        <a href="{% url 'users:attendance_edit' my_attendance.pk %}" class="btn btn--secondary">Редагувати заявку</a>
+        {% endif %}
+        {% if my_attendance.status == "pending" or my_attendance.status == "rejected" %}
+        <form method="post" action="{% url 'users:attendance_withdraw' my_attendance.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn--danger">Відкликати заявку</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
 {% endif %}
 
 {% if attendance_form %}
-<section>
-    <h3>{% if my_attendance %}Подати заявку повторно{% else %}Я брав участь{% endif %}</h3>
-    <form method="post" action="{% url 'users:attendance_submit' post.pk %}" enctype="multipart/form-data">
+<div class="card">
+    <h2>{% if my_attendance %}Подати заявку повторно{% else %}Я брав участь{% endif %}</h2>
+    <form method="post" action="{% url 'users:attendance_submit' post.pk %}" enctype="multipart/form-data" class="form-stack">
         {% csrf_token %}
         {{ attendance_form.as_p }}
-        <button type="submit">Надіслати заявку</button>
+        <div class="actions"><button type="submit" class="btn btn--primary">Надіслати заявку</button></div>
     </form>
     <script type="module" src="{% static 'js/certificate_compress.js' %}"></script>
-</section>
+</div>
 {% endif %}
 
 {% if can_review %}
-<section>
-    <h3>Заявки на участь ({{ attendances|length }})</h3>
+<div class="section">
+    <h2>Заявки на участь ({{ attendances|length }})</h2>
     {% if not attendances %}
-    <p>Заявок поки немає.</p>
+    <p class="empty">Заявок поки немає.</p>
     {% else %}
-    <ul>
+    <ul class="list">
         {% for att in attendances %}
         {% include "users/includes/attendance_review_item.html" %}
         {% endfor %}
     </ul>
     {% endif %}
-</section>
+</div>
 {% endif %}
 
-<a href="{% url 'users:posts' %}">Повернутися назад</a>
+<p><a href="{% url 'users:posts' %}">Повернутися назад</a></p>
 {% endblock %}

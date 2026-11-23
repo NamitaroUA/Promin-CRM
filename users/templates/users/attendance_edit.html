@@ -7,21 +7,24 @@
 {% endblock %}
 
 {% block content %}
-<h2>Редагування заявки</h2>
+<h1>Редагування заявки</h1>
 <p>Пост: <a href="{% url 'users:post_detail' pk=attendance.post.pk %}">{{ attendance.post.title }}</a></p>
 
-{% for attachment in attendance.attachments.all %}
-<p>Поточний сертифікат:</p>
-{% include "users/includes/certificate.html" %}
-<p>Оберіть новий файл, щоб замінити його.</p>
-{% endfor %}
+<div class="card form-stack">
+    {% for attachment in attendance.attachments.all %}
+    <p>Поточний сертифікат:</p>
+    {% include "users/includes/certificate.html" %}
+    <p>Оберіть новий файл, щоб замінити його.</p>
+    {% endfor %}
 
-<form method="post" enctype="multipart/form-data">
-    {% csrf_token %}
-    {{ form.as_p }}
-    <button type="submit">Зберегти</button>
-</form>
+    <form method="post" enctype="multipart/form-data" class="form-stack">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="actions actions--end">
+            <a href="{% url 'users:post_detail' pk=attendance.post.pk %}" class="btn btn--secondary">Повернутися до посту</a>
+            <button type="submit" class="btn btn--primary">Зберегти</button>
+        </div>
+    </form>
+</div>
 <script type="module" src="{% static 'js/certificate_compress.js' %}"></script>
-
-<a href="{% url 'users:post_detail' pk=attendance.post.pk %}">Повернутися до посту</a>
 {% endblock %}

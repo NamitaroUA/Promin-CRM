@@ -13,39 +13,46 @@
 
 
 {% block content %}
-<h2>{% if is_edit %}Редагування поста {% else %}Створення нового поста {% endif %}</h2>
-<form method="POST" enctype="multipart/form-data"> {% csrf_token %}
+<h1>{% if is_edit %}Редагування поста {% else %}Створення нового поста {% endif %}</h1>
+<form method="POST" enctype="multipart/form-data" class="form-stack"> {% csrf_token %}
     {{ form.non_field_errors }}
-    {{ form.title.as_field_group }}
-    {{ form.post_type.as_field_group }}
-    {{ form.description.as_field_group }}
-    <div style="display:flex;gap:16px;flex-wrap:wrap">
-        {{ form.starts_at.as_field_group }}
-        {{ form.ends_at.as_field_group }}
-    </div>
-    {% if form.instance.cover %}
-    <p><img src="{{ form.instance.cover.url }}" alt="Поточна обкладинка" style="max-height:160px;max-width:100%;object-fit:cover"></p>
-    {{ form.remove_cover.as_field_group }}
-    {% endif %}
-    {{ form.cover.as_field_group }}
-    {% if form.instance.pk and form.instance.images.exists %}
-    <fieldset>
-        <legend>{{ form.remove_images.label }}</legend>
-        {{ form.remove_images.errors }}
-        <div style="display:flex;gap:12px;flex-wrap:wrap">
-            {% for checkbox in form.remove_images %}
-            <label>
-                <img src="{{ checkbox.data.value.instance.image.url }}" alt="" style="height:100px;width:100px;object-fit:cover;display:block">
-                {{ checkbox.tag }} Видалити
-            </label>
-            {% endfor %}
+    <div class="split">
+        <div class="split__main card form-stack">
+            {{ form.title.as_field_group }}
+            {{ form.post_type.as_field_group }}
+            {{ form.description.as_field_group }}
+            <div class="form-row">
+                {{ form.starts_at.as_field_group }}
+                {{ form.ends_at.as_field_group }}
+            </div>
         </div>
-    </fieldset>
-    {% endif %}
-    {{ form.images.as_field_group }}
-    <button type="submit">Зберегти</button>
+        <div class="split__side card form-stack">
+            {% if form.instance.cover %}
+            <p><img src="{{ form.instance.cover.url }}" alt="Поточна обкладинка" class="form-cover"></p>
+            {{ form.remove_cover.as_field_group }}
+            {% endif %}
+            <div class="dropzone">{{ form.cover.as_field_group }}</div>
+            {% if form.instance.pk and form.instance.images.exists %}
+            <fieldset>
+                <legend>{{ form.remove_images.label }}</legend>
+                {{ form.remove_images.errors }}
+                <div class="gallery gallery--edit">
+                    {% for checkbox in form.remove_images %}
+                    <label>
+                        <img src="{{ checkbox.data.value.instance.image.url }}" alt="">
+                        {{ checkbox.tag }} Видалити
+                    </label>
+                    {% endfor %}
+                </div>
+            </fieldset>
+            {% endif %}
+            <div class="dropzone">{{ form.images.as_field_group }}</div>
+        </div>
+    </div>
+    <div class="actions actions--end">
+        <a href="{% url 'users:posts' %}" class="btn btn--secondary">Повернутися назад</a>
+        <button type="submit" class="btn btn--primary">Зберегти</button>
+    </div>
 </form>
 <script type="module" src="{% static 'js/certificate_compress.js' %}"></script>
-
-<a href="{% url 'users:posts' %}">Повернутися назад</a>
 {% endblock %}

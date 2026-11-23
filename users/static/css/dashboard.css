@@ -190,6 +190,29 @@ textarea { resize: vertical; }
 .pr-options label:has(input:checked) { padding: 13px 15px; border: 2px solid var(--primary); background: var(--primary-light); }
 .pr-options input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
 
+/* ---- Page rules: home, feed, post pages ---- */
+.section { display: flex; flex-direction: column; gap: 12px; }
+.section__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.side-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.side-row:first-child { border-top: 0; }
+.post-card h2, .post-card h3 { font-size: 16px; }
+.post-card a:not(.chip) { color: var(--text); text-decoration: none; }
+.post-card a:not(.chip):hover { color: var(--primary); }
+.card__cover--tall { height: 260px; }
+.card__body { padding: 24px; }
+.actions--end { justify-content: flex-end; }
+.form-stack { display: flex; flex-direction: column; gap: 12px; }
+.form-stack > p { margin: 0; }
+.form-row { display: flex; flex-wrap: wrap; gap: 16px; }
+.form-row > * { flex: 1 1 200px; min-width: 0; }
+.form-cover { display: block; max-height: 160px; border-radius: 12px; object-fit: cover; }
+.dropzone { padding: 12px 16px 16px; border: 2px dashed #9ec0e0; border-radius: 12px; background: #f6fafe; }
+.dropzone input[type=file] { width: 100%; }
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+legend { padding: 0; font-size: 13px; font-weight: 500; }
+.gallery--edit label { margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.gallery--edit img { height: 100px; }
+
 /* ---- Messages ---- */
 .messages { display: flex; flex-direction: column; gap: 8px; }
 .message { padding: 12px 16px; border-radius: var(--radius-sm); }
