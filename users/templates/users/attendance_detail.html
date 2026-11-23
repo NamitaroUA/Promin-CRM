@@ -5,87 +5,85 @@
 {% endblock %}
 
 {% block content %}
-<p><a href="{{ back_url }}">Досягнення</a></p>
+<a href="{{ back_url }}" class="back-link">← До списку досягнень</a>
 
-<header class="section__head">
-    <div class="actions">
+<header class="page-head">
+    <div class="side-row__main">
         {% include "users/includes/avatar.html" with person=attendance.user size="md" %}
         <div>
-            <h1>{{ attendance.user.last_name }} {{ attendance.user.first_name }}{% if attendance.user.group %}, {{ attendance.user.group }}{% endif %}</h1>
-            <p class="muted">
-                Подано: {{ attendance.created_at }}.
-                <a href="{% url 'users:profile' pk=attendance.user.pk %}">Профіль студента</a>
-            </p>
+            <h1 class="h-dialog">Заявка: {{ attendance.user.last_name }} {{ attendance.user.first_name }}{% if attendance.user.group %} · {{ attendance.user.group }}{% endif %}</h1>
+            <p class="muted">Подана {{ attendance.created_at|date:"d.m.Y" }} о {{ attendance.created_at|date:"H:i" }} · <a href="{% url 'users:profile' pk=attendance.user.pk %}">Профіль студента →</a></p>
         </div>
     </div>
-    <span class="chip chip--{{ attendance.status }}">{{ attendance.get_status_display }}</span>
+    <span class="actions"><span class="chip chip--{{ attendance.status }}">{{ attendance.get_status_display }}</span>{% if attendance.status == "approved" and attendance.reputation is not None %}<span class="pr">{{ attendance.reputation }} PR</span>{% endif %}</span>
 </header>
 {% if attendance.status == "rejected" and attendance.review_comment %}
-<p class="text-danger">Причина відхилення: {{ attendance.review_comment }}</p>
+<p class="message message--error">Причина відхилення: {{ attendance.review_comment }}</p>
 {% endif %}
 
 <div class="split">
-<div class="split__main section">
-    {% for attachment in attendance.attachments.all %}
-    <div class="card">
-        {% include "users/includes/certificate.html" with large=True %}
-        <p><a href="{{ attachment.file.url }}" target="_blank" rel="noopener">Відкрити в повному розмірі</a></p>
-    </div>
-    {% endfor %}
+    <div class="split__main stack">
+        {% for attachment in attendance.attachments.all %}
+        <section class="card">
+            <div class="card__head">
+                <h2>Сертифікат</h2>
+                <a href="{{ attachment.file.url }}" target="_blank" rel="noopener" class="more-link">Відкрити в повному розмірі</a>
+            </div>
+            <div class="certificate-frame">{% include "users/includes/certificate.html" with large=True %}</div>
+        </section>
+        {% endfor %}
 
-    <div class="card">
-        <p>{{ attendance.description }}</p>
-    </div>
-</div>
+        <section class="card">
+            <p class="quote__label">Опис ролі від студента</p>
+            <p class="quote__text">{{ attendance.description|default:"—" }}</p>
+        </section>
 
-<div class="split__side section">
-    <section class="card card--flush">
-        {% if post.cover %}<img src="{{ post.cover.url }}" alt="" class="card__cover card__cover--md">{% endif %}
-        <div class="card__body section">
-            <p class="muted">{{ post.get_post_type_display }}{% if post.starts_at %}, {% include "users/includes/event_dates.html" with post=post %}{% endif %}</p>
-            <h2>{{ post.title }}</h2>
-            <p>{{ post.description|truncatechars:200 }}</p>
-            <a href="{% url 'users:post_detail' pk=post.pk %}" class="btn btn--secondary">Перейти до посту</a>
-        </div>
-    </section>
-
-    {% if can_decide %}
-    {% with next=request.get_full_path|urlencode:'' %}
-    <section class="card section">
-        <h2>Рішення</h2>
-        <p>{{ attendance.get_status_display }}{% if attendance.status == "approved" and attendance.reputation is not None %}, <span class="pr">{{ attendance.reputation }} PR</span>{% endif %}</p>
+        {% if is_owner and attendance.status != "approved" %}
         <div class="actions">
-            {% if attendance.status == "approved" %}
-            <a href="{% url 'users:attendance_change_reputation' attendance.pk %}?next={{ next }}" class="btn btn--secondary">Змінити</a>
-            <a href="{% url 'users:attendance_reject' attendance.pk %}?next={{ next }}" class="btn btn--secondary">Відхилити</a>
-            {% else %}
-            <a href="{% url 'users:attendance_approve' attendance.pk %}?next={{ next }}" class="btn btn--primary">Підтвердити…</a>
             {% if attendance.status == "pending" %}
-            <a href="{% url 'users:attendance_reject' attendance.pk %}?next={{ next }}" class="btn btn--secondary">Відхилити</a>
+            <a href="{% url 'users:attendance_edit' attendance.pk %}" class="btn btn--secondary">Редагувати заявку</a>
             {% endif %}
-            {% endif %}
+            <form method="post" action="{% url 'users:attendance_withdraw' attendance.pk %}" onsubmit="return confirm('Відкликати заявку? Її буде видалено разом із сертифікатом.')">
+                {% csrf_token %}
+                <button type="submit" class="btn btn--danger-outline">Відкликати заявку</button>
+            </form>
         </div>
-    </section>
-    {% endwith %}
-    {% endif %}
-
-    {% if is_owner %}
-    <div class="actions">
-        {% if attendance.status == "pending" %}
-        <a href="{% url 'users:attendance_edit' attendance.pk %}" class="btn btn--secondary">Редагувати заявку</a>
-        {% endif %}
-        {% if attendance.status == "pending" or attendance.status == "rejected" %}
-        <form method="post" action="{% url 'users:attendance_withdraw' attendance.pk %}">
-            {% csrf_token %}
-            <button type="submit" class="btn btn--danger">Відкликати заявку</button>
-        </form>
         {% endif %}
     </div>
-    {% endif %}
 
-    <section class="card">
-        {% include "users/includes/attendance_history.html" %}
-    </section>
-</div>
+    <div class="split__side stack">
+        <section class="card card--flush">
+            {% if post.cover %}<img src="{{ post.cover.url }}" alt="" class="card__cover card__cover--md">{% endif %}
+            <div class="card__body">
+                <div class="post-card__meta"><span class="chip">{{ post.get_post_type_display }}</span>{% if post.starts_at %}<span>{% include "users/includes/event_dates.html" with post=post %}</span>{% endif %}</div>
+                <h2>{{ post.title }}</h2>
+                {% if post.description %}<p class="small">{{ post.description|truncatechars:200 }}</p>{% endif %}
+                <a href="{% url 'users:post_detail' pk=post.pk %}" class="more-link">Перейти до посту ↗</a>
+            </div>
+        </section>
+
+        {% if can_decide %}
+        {% with next=request.get_full_path|urlencode:'' %}
+        <section class="card">
+            <h2 class="card__head">Рішення</h2>
+            <div class="actions">
+                {% if attendance.status == "approved" %}
+                <a href="{% url 'users:attendance_change_reputation' attendance.pk %}?next={{ next }}" class="btn btn--secondary">Змінити</a>
+                <a href="{% url 'users:attendance_reject' attendance.pk %}?next={{ next }}" class="btn btn--danger-outline">Відхилити</a>
+                {% else %}
+                <a href="{% url 'users:attendance_approve' attendance.pk %}?next={{ next }}" class="btn btn--primary">Підтвердити…</a>
+                {% if attendance.status == "pending" %}
+                <a href="{% url 'users:attendance_reject' attendance.pk %}?next={{ next }}" class="btn btn--secondary">Відхилити</a>
+                {% endif %}
+                {% endif %}
+            </div>
+        </section>
+        {% endwith %}
+        {% endif %}
+
+        <section class="card">
+            {% include "users/includes/attendance_history.html" %}
+        </section>
+    </div>
 </div>
 {% endblock %}

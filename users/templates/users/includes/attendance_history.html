@@ -1,14 +1,11 @@
-<h2>Історія</h2>
+<h2 class="card__head">Історія</h2>
 {% if events %}
 <ul class="history">
     {% for event in events %}
-    <li class="history__row">
-        {{ event.get_action_display }}, {{ event.created_at }}
-        {% if event.actor %}— {{ event.actor.last_name }} {{ event.actor.first_name }}{% endif %}
-        {% if event.old_reputation is not None or event.new_reputation is not None %}
-        : {% if event.old_reputation is None %}—{% else %}{{ event.old_reputation }}{% endif %} → {% if event.new_reputation is None %}—{% else %}{{ event.new_reputation }}{% endif %} PR
-        {% endif %}
-        {% if event.comment %}<p>{{ event.comment }}</p>{% endif %}
+    <li class="history__row history__row--{{ event.action }}">
+        <span class="history__what">{{ event.get_action_display }}{% if event.old_reputation is not None or event.new_reputation is not None %} · {% if event.old_reputation is None %}{{ event.new_reputation }} PR{% else %}{{ event.old_reputation }} → {{ event.new_reputation|default:0 }} PR{% endif %}{% endif %}</span>
+        <span class="history__when">{{ event.created_at|date:"d.m.Y H:i" }}{% if event.actor %} · {{ event.actor.last_name }} {{ event.actor.first_name }}{% endif %}</span>
+        {% if event.comment %}<span class="history__comment">«{{ event.comment }}»</span>{% endif %}
     </li>
     {% endfor %}
 </ul>

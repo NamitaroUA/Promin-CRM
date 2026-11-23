@@ -1,80 +1,82 @@
 {% extends "users/base.html" %}
 
+{% load user_tags %}
+
 {% block title %}
 Досягнення
 {% endblock %}
 
 {% block content %}
-<div class="section__head">
-    <h1>Досягнення</h1>
-    {% include "users/includes/achievements_tabs.html" %}
+<div class="page-head">
+    <div>
+        <h1>Досягнення</h1>
+    </div>
+    <a href="{{ mine_url }}" class="btn btn--secondary">Мої досягнення</a>
 </div>
-<p><a href="{{ mine_url }}">Мої досягнення</a></p>
 
 <form method="get" class="filters">
     {% for name, value in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <div class="filters__tabs">{% include "users/includes/achievements_tabs.html" %}</div>
     <label>Студент
         <select name="student">
-            <option value=""></option>
+            <option value="">Усі студенти</option>
             {% for s in student_options %}<option value="{{ s.id }}"{% if filters.student == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}
         </select>
     </label>
     <label>Подія
         <select name="event">
-            <option value=""></option>
+            <option value="">{% if user|is_root_editor %}Усі пости{% else %}Усі мої пости{% endif %}</option>
             {% for p in event_options %}<option value="{{ p.pk }}"{% if filters.event == p.pk %} selected{% endif %}>{{ p.title }}</option>{% endfor %}
         </select>
     </label>
     {% include "users/includes/achievements_period.html" %}
-    <button type="submit" class="btn btn--primary">Застосувати</button>
-    <a href="{{ reset_url }}" class="btn btn--ghost">Скинути</a>
+    <div class="actions">
+        <button type="submit" class="btn btn--primary btn--sm">Застосувати</button>
+        <a href="{{ reset_url }}" class="btn btn--ghost btn--sm">Скинути</a>
+    </div>
 </form>
 
 <div class="split">
-<div class="split__main section">
-<div class="card list">
-{% if page_obj %}
-<ul>
-    {% for att in page_obj %}
-    {% include "users/includes/attendance_review_item.html" with next=request.get_full_path show_post=True %}
-    {% endfor %}
-</ul>
-{% else %}
-<p class="empty">Заявок немає.</p>
-{% endif %}
-</div>
+    <div class="split__main section">
+        <section class="card list">
+            <ul>
+                {% for att in page_obj %}
+                {% include "users/includes/attendance_review_item.html" with next=request.get_full_path show_post=True %}
+                {% empty %}
+                <li class="empty">Заявок немає.</li>
+                {% endfor %}
+            </ul>
+        </section>
 
-{% if page_obj.has_other_pages %}
-<nav class="pagination">
-    {% if page_obj.has_previous %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Назад</a>{% endif %}
-    <span class="muted">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
-    {% if page_obj.has_next %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Далі</a>{% endif %}
-</nav>
-{% endif %}
-</div>
+        {% if page_obj.has_other_pages %}
+        <nav class="pagination" aria-label="Сторінки">
+            {% if page_obj.has_previous %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">← Назад</a>{% endif %}
+            <span class="muted">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Далі →</a>{% endif %}
+        </nav>
+        {% endif %}
+    </div>
 
-<aside class="split__side card">
-    <h2>Студенти</h2>
-    <form method="get" class="actions">
-        {% for name, value in q_hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
-        <input type="search" name="q" value="{{ filters.q }}" aria-label="Пошук студента" class="grow">
-        <button type="submit" class="btn btn--secondary">Знайти</button>
-    </form>
-    <ul>
-        {% for s in students %}
-        <li class="side-row">
-            <span class="actions">
-                {% include "users/includes/avatar.html" with person=s size="sm" %}
-                <span><a href="{{ s.url }}">{{ s.name }}</a>{% if s.group %} ({{ s.group }}){% endif %}<br><span class="muted">{{ s.count }}</span></span>
-            </span>
-            <span class="text-primary">{{ s.pr }} PR</span>
-        </li>
-        {% empty %}
-        <li class="empty">Студентів немає.</li>
-        {% endfor %}
-    </ul>
-</aside>
+    <aside class="split__side card card--tight">
+        <h2 class="card__head">Студенти</h2>
+        <form method="get" class="search-row">
+            {% for name, value in q_hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+            <input type="search" name="q" value="{{ filters.q }}" placeholder="Пошук студента" aria-label="Пошук студента">
+            <button type="submit" class="btn btn--secondary btn--sm">Знайти</button>
+        </form>
+        <ul>
+            {% for s in students %}
+            <li class="side-row">
+                <a href="{{ s.url }}" class="side-row__main">
+                    {% include "users/includes/avatar.html" with person=s size="sm" %}
+                    <span><span class="side-row__name">{{ s.name }}</span>{% if s.group %} <span class="muted small">{{ s.group }}</span>{% endif %}<br><span class="muted small">Заявок: {{ s.count }}</span></span>
+                </a>
+                <span class="text-primary">{% if s.pr %}{{ s.pr }} PR{% else %}—{% endif %}</span>
+            </li>
+            {% empty %}
+            <li class="empty">Студентів немає.</li>
+            {% endfor %}
+        </ul>
+    </aside>
 </div>
-
-<p><a href="{% url 'users:home' %}">Повернутися назад</a></p>
 {% endblock %}

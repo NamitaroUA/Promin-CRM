@@ -1156,7 +1156,7 @@ class DecisionTests(TestCase):
         self.client.force_login(self.author)
         response = self.client.get(self.url("attendance_change_reputation", att))
         self.assertContains(response, "Молодець")
-        self.assertContains(response, "— → 5 PR")
+        self.assertContains(response, "Підтверджено · 5 PR")
 
     def test_review_item_links_per_status(self):
         att = self.att()

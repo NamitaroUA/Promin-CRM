@@ -4,28 +4,35 @@
 {% if mode == "approve" %}Підтвердити участь{% elif mode == "change" %}Змінити PR{% else %}Відхилити заявку{% endif %}
 {% endblock %}
 
+
 {% block content %}
 <div class="dialog section">
 <section class="card section">
-    <div>
-        <h1 class="h-dialog">{% if mode == "approve" %}Підтвердити участь{% elif mode == "change" %}Змінити PR{% else %}Відхилити заявку{% endif %}</h1>
-        <p class="muted">
-            <a href="{% url 'users:profile' pk=attendance.user.pk %}">{{ attendance.user.last_name }} {{ attendance.user.first_name }}</a>
-            ·
-            <a href="{% url 'users:post_detail' pk=attendance.post.pk %}">{{ attendance.post.title }}</a>
-        </p>
+    <div class="dialog__head">
+        <div>
+            <h1 class="h-dialog">{% if mode == "approve" %}Підтвердити участь{% elif mode == "change" %}Змінити PR{% else %}Відхилити заявку{% endif %}</h1>
+            <p class="muted meta-line">
+                <span><a href="{% url 'users:profile' pk=attendance.user.pk %}">{{ attendance.user.last_name }} {{ attendance.user.first_name }}</a></span>
+                <span><a href="{% url 'users:post_detail' pk=attendance.post.pk %}">{{ attendance.post.title }}</a></span>
+            </p>
+        </div>
+        <a href="{% url 'users:attendance_detail' attendance.pk %}" class="dialog__close" aria-label="Закрити">×</a>
     </div>
-    <blockquote class="quote">{{ attendance.description }}</blockquote>
+    <blockquote class="quote">
+        <span class="quote__label">Опис ролі від студента</span>
+        <span class="quote__text">{{ attendance.description|default:"—" }}</span>
+    </blockquote>
 
     <form method="post" class="form-stack">
         {% csrf_token %}
         {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
         {% if mode == "reject" %}
-        {{ form.as_p }}
+        {{ form.non_field_errors }}
+        {{ form.reason.as_field_group }}
         {% else %}
         {{ form.non_field_errors }}
         <fieldset>
-            <legend>{{ form.reputation.label }}</legend>
+            <legend>{{ form.reputation.label }} <span class="muted">обов'язково</span></legend>
             {{ form.reputation.errors }}
             <div class="pr-options">{{ form.reputation }}</div>
         </fieldset>
@@ -34,10 +41,10 @@
             {{ form.comment.errors }}
             {{ form.comment }}
         </p>
-        <p><a href="{% url 'users:help' %}?tab=teacher#pr">Правила нарахування — у розділі «Допомога»</a></p>
+        <p class="small"><a href="{% url 'users:help' %}?tab=teacher#pr">Правила нарахування — у розділі «Допомога»</a></p>
         {% endif %}
         <div class="actions actions--end">
-            <a href="{% url 'users:post_detail' pk=attendance.post.pk %}" class="btn btn--secondary">Скасувати</a>
+            <a href="{% url 'users:attendance_detail' attendance.pk %}" class="btn btn--secondary">Скасувати</a>
             <button type="submit" class="btn {% if mode == "reject" %}btn--danger{% else %}btn--primary{% endif %}">{% if mode == "approve" %}Підтвердити{% elif mode == "change" %}Зберегти{% else %}Відхилити{% endif %}</button>
         </div>
     </form>

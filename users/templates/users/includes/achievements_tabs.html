@@ -1,4 +1,4 @@
-<nav class="tabs">
+<nav class="tabs" aria-label="Статус заявок">
     {% for tab in tabs %}
     <a href="{{ tab.url }}"{% if tab.active %} class="active" aria-current="page"{% endif %}>{{ tab.label }} ({{ tab.count }})</a>
     {% endfor %}

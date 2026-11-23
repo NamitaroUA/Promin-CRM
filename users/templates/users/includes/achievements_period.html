@@ -1,27 +1,41 @@
 <label>Період
-    <select name="period">
+    <select name="period" data-period>
         {% for key, label in period_choices %}<option value="{{ key }}"{% if filters.period == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
 </label>
-<label>Семестр
+<label data-period-field="semester">Семестр
     <select name="semester">
         {% for sem in options.semesters %}<option value="{{ sem.key }}"{% if filters.semester == sem %} selected{% endif %}>{{ sem.label }}</option>{% endfor %}
     </select>
 </label>
-<label>Навчальний рік
+<label data-period-field="year">Навчальний рік
     <select name="year">
         {% for year in options.years %}<option value="{{ year }}"{% if filters.year == year %} selected{% endif %}>{{ year }}/{{ year|add:1|stringformat:"d"|slice:"-2:" }}</option>{% endfor %}
     </select>
 </label>
-<label>З
+<label data-period-field="range">З
     <select name="from">
-        <option value=""></option>
+        <option value="">—</option>
         {% for sem in options.semesters reversed %}<option value="{{ sem.key }}"{% if filters.from == sem %} selected{% endif %}>{{ sem.short_label }}</option>{% endfor %}
     </select>
 </label>
-<label>По
+<label data-period-field="range">По
     <select name="to">
-        <option value=""></option>
+        <option value="">—</option>
         {% for sem in options.semesters reversed %}<option value="{{ sem.key }}"{% if filters.to == sem %} selected{% endif %}>{{ sem.short_label }}</option>{% endfor %}
     </select>
 </label>
+<script>
+(() => {
+    // Show only the selects the chosen period needs; hidden ones are disabled so they are not submitted.
+    const period = document.currentScript.parentElement.querySelector("[data-period]");
+    const fields = period.form.querySelectorAll("[data-period-field]");
+    const sync = () => fields.forEach((label) => {
+        const off = label.dataset.periodField !== period.value;
+        label.hidden = off;
+        label.querySelector("select").disabled = off;
+    });
+    period.addEventListener("change", sync);
+    sync();
+})();
+</script>

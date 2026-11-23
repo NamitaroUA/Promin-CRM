@@ -5,48 +5,53 @@
 {% endblock %}
 
 {% block content %}
-<h1>Досягнення</h1>
-{% if is_reviewer %}
-<p><a href="{% url 'users:achievements' %}">Заявки студентів</a></p>
-{% endif %}
-
-<div class="stats">
-    <div class="stat"><p class="stat__label">PR, {{ reputation.semester_label }}</p><p class="stat__value">{{ reputation.semester }}</p></div>
-    <div class="stat"><p class="stat__label">PR за весь час</p><p class="stat__value">{{ reputation.total }}</p></div>
-    <div class="stat"><p class="stat__label">підтверджено</p><p class="stat__value">{{ approved_count }}</p></div>
-    <div class="stat"><p class="stat__label">на розгляді</p><p class="stat__value">{{ pending_count }}</p></div>
+<div class="page-head">
+    <div>
+        <h1>Мої досягнення</h1>
+    </div>
+    {% if is_reviewer %}
+    <a href="{% url 'users:achievements' %}" class="btn btn--secondary">Заявки студентів</a>
+    {% endif %}
 </div>
 
-{% include "users/includes/achievements_tabs.html" %}
+<div class="stats">
+    <div class="stat stat--primary"><p class="stat__label">PR, {{ reputation.semester_label }}</p><p class="stat__value">{{ reputation.semester }}</p></div>
+    <div class="stat"><p class="stat__label">PR за весь час</p><p class="stat__value">{{ reputation.total }}</p></div>
+    <div class="stat stat--success"><p class="stat__label">Підтверджені</p><p class="stat__value">{{ approved_count }}</p></div>
+    <div class="stat stat--warning"><p class="stat__label">На розгляді</p><p class="stat__value">{{ pending_count }}</p></div>
+</div>
 
 <form method="get" class="filters">
     {% for name, value in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <div class="filters__tabs">{% include "users/includes/achievements_tabs.html" %}</div>
     {% include "users/includes/achievements_period.html" %}
-    <button type="submit" class="btn btn--primary">Застосувати</button>
+    <div class="actions"><button type="submit" class="btn btn--primary btn--sm">Застосувати</button></div>
 </form>
 
-<div class="list">
+<section class="card list">
 {% for semester, rows, total in groups %}
     <div class="list-group">{{ semester.label }} · {{ total }} PR</div>
     {% for att in rows %}
     <div class="list-row">
         {% for attachment in att.attachments.all %}
         {% include "users/includes/certificate.html" %}
+        {% empty %}
+        <span class="thumb thumb--empty" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 3h7l5 5v13H7z"></path><path d="M14 3v5h5"></path></svg></span>
         {% endfor %}
         <div class="list-row__body">
             <a href="{% url 'users:attendance_detail' att.pk %}" class="list-row__title">{{ att.post.title }}</a>
-            <span class="list-row__meta">{{ att.post.get_post_type_display }}{% if att.post.starts_at %}, {% include "users/includes/event_dates.html" with post=att.post %}{% endif %}</span>
-            <p class="muted">{{ att.description }}</p>
+            <span class="list-row__meta">{{ att.post.get_post_type_display }}{% if att.post.starts_at %} · {% include "users/includes/event_dates.html" with post=att.post %}{% endif %}</span>
+            {% if att.description %}<p>{{ att.description }}</p>{% endif %}
             {% if att.status == "rejected" and att.review_comment %}<p class="text-danger">Причина відхилення: {{ att.review_comment }}</p>{% endif %}
         </div>
-        <span class="chip chip--{{ att.status }}">{{ att.get_status_display }}</span>
-        {% if att.status == "approved" and att.reputation is not None %}<span class="pr">{{ att.reputation }} PR</span>{% else %}<span class="muted">—</span>{% endif %}
+        <div class="list-row__aside">
+            <span class="chip chip--{{ att.status }}">{{ att.get_status_display }}</span>
+            {% if att.status == "approved" and att.reputation is not None %}<span class="pr">{{ att.reputation }} PR</span>{% else %}<span class="pr pr--none">—</span>{% endif %}
+        </div>
     </div>
     {% endfor %}
 {% empty %}
     <p class="empty">Заявок немає.</p>
 {% endfor %}
-</div>
-
-<p><a href="{% url 'users:home' %}">Повернутися назад</a></p>
+</section>
 {% endblock %}
