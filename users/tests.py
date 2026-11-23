@@ -1803,3 +1803,185 @@ class ValidateAvatarTests(SimpleTestCase):
             buf = io.BytesIO()
             Image.new("RGB", (5, 5)).save(buf, format="GIF")
             validate_avatar(SimpleUploadedFile("a.png", buf.getvalue()))
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class PostFormTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.author = get_user_model().objects.create_user(username="author", password="x")
+
+    def img(self, name="a.png"):
+        return SimpleUploadedFile(name, _image_bytes("PNG"), content_type="image/png")
+
+    def data(self, **extra):
+        data = {
+            "title": "Хакатон", "post_type": "event", "description": "Опис",
+            "starts_at": "2026-12-05T10:00", "ends_at": "2026-12-06T10:00",
+        }
+        data.update(extra)
+        return data
+
+    def form(self, data=None, files=None, instance=None):
+        from users.forms import PostForm
+        return PostForm(data or self.data(), files, instance=instance)
+
+    def create(self, **kw):
+        form = self.form(**kw)
+        self.assertTrue(form.is_valid(), form.errors)
+        form.instance.author = self.author
+        return form.save()
+
+    def test_starts_at_required(self):
+        data = self.data()
+        del data["starts_at"]
+        self.assertIn("starts_at", self.form(data).errors)
+
+    def test_ends_before_start_rejected(self):
+        form = self.form(self.data(ends_at="2026-12-04T10:00"))
+        self.assertEqual(form.errors["ends_at"], ["Кінець заходу не може бути раніше за початок."])
+
+    def test_ends_at_optional(self):
+        self.assertTrue(self.form(self.data(ends_at="")).is_valid())
+
+    def test_cover_saved_under_covers(self):
+        post = self.create(files={"cover": self.img()})
+        self.assertTrue(post.cover.name.startswith("posts/covers/"))
+        self.assertTrue(default_storage.exists(post.cover.name))
+
+    def test_remove_cover_deletes_file_after_commit(self):
+        post = self.create(files={"cover": self.img()})
+        old = post.cover.name
+        form = self.form(self.data(remove_cover="on"), instance=post)
+        self.assertTrue(form.is_valid(), form.errors)
+        with self.captureOnCommitCallbacks(execute=True):
+            form.save()
+        post.refresh_from_db()
+        self.assertFalse(post.cover)
+        self.assertFalse(default_storage.exists(old))
+
+    def test_new_cover_wins_over_remove(self):
+        post = self.create(files={"cover": self.img("a.png")})
+        form = self.form(self.data(remove_cover="on"), {"cover": self.img("b.png")}, instance=post)
+        self.assertTrue(form.is_valid(), form.errors)
+        with self.captureOnCommitCallbacks(execute=True):
+            form.save()
+        post.refresh_from_db()
+        self.assertTrue(post.cover)
+
+    def test_multiple_images_create_rows(self):
+        from django.utils.datastructures import MultiValueDict
+        files = MultiValueDict({"images": [self.img("a.png"), self.img("b.png")]})
+        post = self.create(files=files)
+        self.assertEqual(post.images.count(), 2)
+        for image in post.images.all():
+            self.assertTrue(image.image.name.startswith("posts/images/"))
+
+    def test_more_than_ten_rejected(self):
+        from django.utils.datastructures import MultiValueDict
+        files = MultiValueDict({"images": [self.img(f"{i}.png") for i in range(11)]})
+        self.assertEqual(self.form(files=files).errors["images"], ["Не більше 10 зображень."])
+
+    def test_limit_counts_existing_and_removed(self):
+        from django.utils.datastructures import MultiValueDict
+        post = self.create(files=MultiValueDict({"images": [self.img(f"{i}.png") for i in range(10)]}))
+        extra = MultiValueDict({"images": [self.img("x.png")]})
+        self.assertIn("images", self.form(files=extra, instance=post).errors)
+        first = post.images.first()
+        form = self.form(self.data(remove_images=[first.pk]), extra, instance=post)
+        self.assertTrue(form.is_valid(), form.errors)
+
+    def test_remove_images_deletes_rows_and_files(self):
+        from django.utils.datastructures import MultiValueDict
+        post = self.create(files=MultiValueDict({"images": [self.img("a.png"), self.img("b.png")]}))
+        gone, kept = post.images.order_by("pk")
+        gone_name = gone.image.name
+        form = self.form(self.data(remove_images=[gone.pk]), instance=post)
+        self.assertTrue(form.is_valid(), form.errors)
+        with self.captureOnCommitCallbacks(execute=True):
+            form.save()
+        self.assertEqual(list(post.images.all()), [kept])
+        self.assertFalse(default_storage.exists(gone_name))
+        self.assertTrue(default_storage.exists(kept.image.name))
+
+    def test_oversized_and_non_image_rejected(self):
+        big = SimpleUploadedFile("big.png", _image_bytes("PNG") + b"0" * 102400)
+        self.assertIn("cover", self.form(files={"cover": big}).errors)
+        text = SimpleUploadedFile("a.png", b"not an image")
+        self.assertIn("cover", self.form(files={"cover": text}).errors)
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class PostPagesTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+
+    def setUp(self):
+        self.client.force_login(self.users["author"])
+
+    def img(self, name="a.png"):
+        return SimpleUploadedFile(name, _image_bytes("PNG"), content_type="image/png")
+
+    def make_post(self, **kw):
+        kw.setdefault("title", "Подія")
+        return Post.objects.create(author=self.users["author"], **kw)
+
+    def test_create_post_with_dates_and_cover(self):
+        response = self.client.post(reverse("users:post_new"), {
+            "title": "Хакатон", "post_type": "event", "description": "Опис",
+            "starts_at": "2026-12-05T10:00", "ends_at": "2026-12-06T10:00",
+            "cover": self.img(),
+        })
+        self.assertRedirects(response, reverse("users:posts"))
+        post = Post.objects.get(title="Хакатон")
+        self.assertEqual(post.author, self.users["author"])
+        self.assertTrue(post.cover)
+        self.assertEqual(timezone.localtime(post.starts_at).strftime("%d.%m.%Y %H:%M"), "05.12.2026 10:00")
+
+    def test_edit_keeps_existing_images(self):
+        post = self.make_post(starts_at=timezone.now())
+        PostImage.objects.create(post=post, image=self.img())
+        response = self.client.post(reverse("users:post_edit", args=[post.pk]), {
+            "title": "Нова назва", "post_type": "event", "description": "",
+            "starts_at": "2026-12-05T10:00",
+        })
+        self.assertRedirects(response, reverse("users:post_detail", args=[post.pk]))
+        post.refresh_from_db()
+        self.assertEqual(post.title, "Нова назва")
+        self.assertEqual(post.images.count(), 1)
+
+    def test_edit_form_shows_local_datetime(self):
+        post = self.make_post(starts_at=timezone.make_aware(datetime.datetime(2026, 12, 5, 10, 0)))
+        response = self.client.get(reverse("users:post_edit", args=[post.pk]))
+        self.assertContains(response, 'value="2026-12-05T10:00"')
+
+    def test_detail_shows_cover_dates_and_gallery(self):
+        post = self.make_post(
+            starts_at=timezone.make_aware(datetime.datetime(2026, 12, 5, 10, 0)),
+            ends_at=timezone.make_aware(datetime.datetime(2026, 12, 6, 10, 0)),
+        )
+        post.cover = self.img("c.png")
+        post.save()
+        image = PostImage.objects.create(post=post, image=self.img("g.png"))
+        response = self.client.get(reverse("users:post_detail", args=[post.pk]))
+        self.assertContains(response, post.cover.url)
+        self.assertContains(response, "5 грудня 2026, 10:00 — 6 грудня 2026, 10:00")
+        self.assertContains(response, f'href="{image.image.url}" target="_blank"')
+
+    def test_feed_shows_cover_and_dates(self):
+        post = self.make_post(starts_at=timezone.make_aware(datetime.datetime(2026, 12, 5, 10, 0)))
+        post.cover = self.img("c.png")
+        post.save()
+        response = self.client.get(reverse("users:posts"))
+        self.assertContains(response, post.cover.url)
+        self.assertContains(response, "5 грудня 2026, 10:00")
+        self.assertNotContains(response, "—  ")
+
+    def test_old_post_without_dates_renders(self):
+        post = self.make_post()
+        for name in ("users:posts", "users:post_detail"):
+            args = [post.pk] if name == "users:post_detail" else []
+            response = self.client.get(reverse(name, args=args))
+            self.assertEqual(response.status_code, 200)
+            self.assertNotContains(response, " · ")

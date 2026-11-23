@@ -35,7 +35,7 @@
             {% include "users/includes/certificate.html" %}
             {% endfor %}
             <a href="{% url 'users:attendance_detail' att.pk %}">{{ att.post.title }}</a>
-            — {{ att.post.get_post_type_display }}{% if att.post.starts_at %}, {{ att.post.starts_at|date:"d.m.Y" }}{% if att.post.ends_at %}–{{ att.post.ends_at|date:"d.m.Y" }}{% endif %}{% endif %}
+            — {{ att.post.get_post_type_display }}{% if att.post.starts_at %}, {% include "users/includes/event_dates.html" with post=att.post %}{% endif %}
             <p>{{ att.description }}</p>
             <span class="status status--{{ att.status }}">{{ att.get_status_display }}</span>
             {% if att.status == "rejected" and att.review_comment %}<p>Причина відхилення: {{ att.review_comment }}</p>{% endif %}

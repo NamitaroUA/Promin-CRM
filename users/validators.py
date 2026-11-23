@@ -13,6 +13,7 @@ from PIL import Image
 CERTIFICATE_MAX_BYTES = 102400
 CERTIFICATE_EXTENSIONS = {"pdf", "png", "jpg", "jpeg", "webp"}
 AVATAR_MAX_BYTES = 102400
+POST_IMAGE_MAX_BYTES = 102400
 _IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
 
 
@@ -52,6 +53,15 @@ def validate_certificate(file):
 
 def validate_avatar(file):
     _check_size(file, AVATAR_MAX_BYTES)
+    try:
+        file.seek(0)
+        _check_image(file)
+    finally:
+        file.seek(0)
+
+
+def validate_post_image(file):
+    _check_size(file, POST_IMAGE_MAX_BYTES)
     try:
         file.seek(0)
         _check_image(file)

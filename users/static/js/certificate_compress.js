@@ -1,5 +1,6 @@
-// Client-side compression of attendance certificates (jpg/png/pdf) and profile avatars (jpg/png,
-// cropped to a square of at most 400 px).
+// Client-side compression of attendance certificates (jpg/png/pdf), profile avatars (jpg/png,
+// cropped to a square of at most 400 px) and post images (jpg/png, longest side <= 1600 px, no crop;
+// inputs with `multiple` are processed file by file).
 // Flow: pick file -> reject >25 MB or unsupported types -> if already <= 100 KB keep as is
 // -> otherwise draw the image (or up to 3 PDF pages via lazily loaded pdf.js) onto a white canvas
 // -> encode to WebP (JPEG fallback), lowering quality, then dimensions, until it fits 100 KB
@@ -215,6 +216,29 @@ export async function compressAvatar(file) {
   }
 }
 
+// Post image: never cropped, longest side at most MAX_SIDE, always <= 100 KB.
+export async function compressPostImage(file) {
+  const originalSize = file.size;
+  if (originalSize > MAX_INPUT_BYTES) throw new Error("Файл завеликий (понад 25 МБ). Оберіть менший файл.");
+  if (detectKind(file) !== "image") throw new Error("Непідтримуваний тип файлу. Дозволено: JPG, PNG.");
+  if (originalSize <= LIMIT_BYTES) return { file, originalSize };
+
+  let canvas;
+  try {
+    canvas = await imageToCanvas(file);
+  } catch (err) {
+    throw new Error("Не вдалося прочитати файл. Можливо, він пошкоджений.", { cause: err });
+  }
+  try {
+    const blob = await encodeUnderLimit(canvas);
+    const ext = blob.type === "image/webp" ? "webp" : "jpg";
+    const base = file.name.replace(/\.[^.]*$/, "") || "image";
+    return { file: new File([blob], `${base}.${ext}`, { type: blob.type }), originalSize };
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+}
+
 function formatSize(bytes) {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} МБ`;
   if (bytes >= 1024) return `${Math.round(bytes / 1024)} КБ`;
@@ -233,6 +257,7 @@ export function attachCompressor(input) {
     status.classList.toggle("compress-status--error", isError);
   };
   const avatarMode = input.hasAttribute("data-compress-avatar");
+  const imageMode = input.hasAttribute("data-compress-image");
   let preview = null;
   let previewUrl = null;
   const showPreview = (file) => {
@@ -257,7 +282,8 @@ export function attachCompressor(input) {
   let latest = 0;
 
   input.addEventListener("change", async () => {
-    const file = input.files && input.files[0];
+    const files = input.files ? [...input.files] : [];
+    const file = files[0];
     const id = ++latest;
     const buttons = input.form ? [...input.form.querySelectorAll('[type="submit"], button:not([type])')] : [];
     if (!file) {
@@ -268,6 +294,20 @@ export function attachCompressor(input) {
     buttons.forEach((b) => { b.disabled = true; });
     show("Стиснення файлу…");
     try {
+      if (imageMode) {
+        const results = [];
+        for (const f of files) {
+          results.push(await compressPostImage(f));
+          if (id !== latest) return;
+        }
+        const dt = new DataTransfer();
+        results.forEach((r) => dt.items.add(r.file));
+        input.files = dt.files;
+        const before = results.reduce((sum, r) => sum + r.originalSize, 0);
+        const after = results.reduce((sum, r) => sum + r.file.size, 0);
+        show(`Готово: ${results.length} фото, ${formatSize(before)} → ${formatSize(after)}`);
+        return;
+      }
       const result = avatarMode
         ? await compressAvatar(file)
         : await compressCertificate(file, {
@@ -299,7 +339,7 @@ export function attachCompressor(input) {
 }
 
 function init() {
-  document.querySelectorAll("input[type=file][data-compress-certificate], input[type=file][data-compress-avatar]").forEach(attachCompressor);
+  document.querySelectorAll("input[type=file][data-compress-certificate], input[type=file][data-compress-avatar], input[type=file][data-compress-image]").forEach(attachCompressor);
 }
 
 if (typeof document !== "undefined") {

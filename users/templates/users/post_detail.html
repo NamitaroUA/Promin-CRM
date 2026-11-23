@@ -12,8 +12,21 @@
 <a href="{% url 'users:post_edit' pk=post.pk %}">Редагувати</a>
 {% endif %}
 
+{% if post.cover %}
+<img src="{{ post.cover.url }}" alt="" style="width:100%;max-height:320px;object-fit:cover">
+{% endif %}
+<p>{{ post.get_post_type_display }}{% if post.starts_at %} · {% include "users/includes/event_dates.html" %}{% endif %}</p>
 <h2>{{ post.title }}</h2>
 <p>{{ post.description }}</p>
+{% with images=post.images.all %}
+{% if images %}
+<div style="display:flex;gap:12px;flex-wrap:wrap">
+    {% for image in images %}
+    <a href="{{ image.image.url }}" target="_blank" rel="noopener"><img src="{{ image.image.url }}" alt="" style="height:120px;width:160px;object-fit:cover"></a>
+    {% endfor %}
+</div>
+{% endif %}
+{% endwith %}
 {% if post.author %}
 <p>Автор: <a href="{% url 'users:profile' pk=post.author.pk %}">{{ post.author.last_name }} {{ post.author.first_name }}</a></p>
 {% else %}

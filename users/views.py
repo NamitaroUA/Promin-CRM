@@ -131,11 +131,10 @@ def post_new(request):
     if not is_editor(request.user):
         return redirect('users:posts')
     if request.method == "POST":
-        form = PostForm(request.POST)
+        form = PostForm(request.POST, request.FILES)
         if form.is_valid():
-            post = form.save(commit=False)
-            post.author = request.user
-            post.save()
+            form.instance.author = request.user
+            form.save()
             return redirect('users:posts')
     else:    
         form = PostForm()
@@ -150,10 +149,9 @@ def post_edit(request, pk):
     if post.author_id != request.user.id:
         return redirect('users:post_detail', pk=post.pk)
     if request.method == "POST":
-        form = PostForm(request.POST, instance=post)
+        form = PostForm(request.POST, request.FILES, instance=post)
         if form.is_valid():
-            post = form.save(commit=False)
-            post.save()
+            post = form.save()
             return redirect('users:post_detail', pk=post.pk)
     else:    
         form = PostForm(instance=post)

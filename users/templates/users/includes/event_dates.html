@@ -1,0 +1,1 @@
+{% if post.starts_at %}{{ post.starts_at|date:"j E Y, H:i" }}{% if post.ends_at %} — {{ post.ends_at|date:"j E Y, H:i" }}{% endif %}{% endif %}

@@ -34,7 +34,7 @@
 
 <section class="event-card">
     {% if post.cover %}<img src="{{ post.cover.url }}" alt="" style="max-height: 200px; max-width: 100%;">{% endif %}
-    <p>{{ post.get_post_type_display }}{% if post.starts_at %}, {{ post.starts_at|date:"d.m.Y" }}{% if post.ends_at %}–{{ post.ends_at|date:"d.m.Y" }}{% endif %}{% endif %}</p>
+    <p>{{ post.get_post_type_display }}{% if post.starts_at %}, {% include "users/includes/event_dates.html" with post=post %}{% endif %}</p>
     <h2>{{ post.title }}</h2>
     <p>{{ post.description|truncatechars:200 }}</p>
     <a href="{% url 'users:post_detail' pk=post.pk %}">Перейти до посту</a>

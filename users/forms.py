@@ -3,15 +3,112 @@ from django.db import transaction
 from django.templatetags.static import static
 
 from .models import (
-    REPUTATION_CHOICES, REPUTATION_DESCRIPTIONS, Attachment, Post, PostAttendance, User,
+    REPUTATION_CHOICES, REPUTATION_DESCRIPTIONS, Attachment, Post, PostAttendance, PostImage, User,
 )
-from .validators import validate_avatar, validate_certificate
+from .validators import validate_avatar, validate_certificate, validate_post_image
+
+MAX_POST_IMAGES = 10
+DATETIME_LOCAL_FORMAT = "%Y-%m-%dT%H:%M"
+
+
+class MultipleFileInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class MultipleFileField(forms.FileField):
+    """FileField that returns a list of files and validates each of them."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("widget", MultipleFileInput())
+        super().__init__(*args, **kwargs)
+
+    def clean(self, data, initial=None):
+        single_clean = super().clean
+        if isinstance(data, (list, tuple)):
+            return [single_clean(item, initial) for item in data if item]
+        return [single_clean(data, initial)] if data else []
+
 
 class PostForm(forms.ModelForm):
+    """Post with event dates, an optional cover and extra gallery images.
+
+    Images are compressed in the browser (static/js/certificate_compress.js);
+    the server only validates them (validate_post_image). Files of replaced or
+    deleted images are removed by the signals in signals.py after commit.
+    """
+
+    starts_at = forms.DateTimeField(
+        label="Початок заходу",
+        input_formats=[DATETIME_LOCAL_FORMAT],
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format=DATETIME_LOCAL_FORMAT),
+    )
+    ends_at = forms.DateTimeField(
+        label="Кінець заходу",
+        required=False,
+        input_formats=[DATETIME_LOCAL_FORMAT],
+        widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format=DATETIME_LOCAL_FORMAT),
+    )
+    cover = forms.FileField(
+        required=False,
+        label="Обкладинка",
+        validators=[validate_post_image],
+        help_text="JPG або PNG. Фото буде стиснуто до 100 КБ.",
+        widget=forms.FileInput(attrs={"accept": ".png,.jpg,.jpeg", "data-compress-image": ""}),
+    )
+    remove_cover = forms.BooleanField(required=False, label="Видалити обкладинку")
+    images = MultipleFileField(
+        required=False,
+        label="Додаткові зображення",
+        help_text=f"До {MAX_POST_IMAGES} зображень, JPG або PNG. Кожне буде стиснуто до 100 КБ.",
+        widget=MultipleFileInput(attrs={"accept": ".png,.jpg,.jpeg", "data-compress-image": ""}),
+    )
+    remove_images = forms.ModelMultipleChoiceField(
+        queryset=PostImage.objects.none(),
+        required=False,
+        label="Видалити зображення",
+        widget=forms.CheckboxSelectMultiple,
+    )
 
     class Meta:
         model = Post
-        fields = ('title', 'description', 'post_type')
+        fields = ('title', 'post_type', 'description', 'starts_at', 'ends_at')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.fields["remove_images"].queryset = self.instance.images.all()
+        else:
+            del self.fields["remove_images"]
+            del self.fields["remove_cover"]
+
+    def clean(self):
+        cleaned = super().clean()
+        starts, ends = cleaned.get("starts_at"), cleaned.get("ends_at")
+        if starts and ends and ends < starts:
+            self.add_error("ends_at", "Кінець заходу не може бути раніше за початок.")
+        existing = self.instance.images.count() if self.instance.pk else 0
+        removed = len(cleaned.get("remove_images") or [])
+        if existing - removed + len(cleaned.get("images") or []) > MAX_POST_IMAGES:
+            self.add_error("images", "Не більше 10 зображень.")
+        return cleaned
+
+    def save(self, commit=True):
+        # Images need a saved post (FK), so deferred saving is not supported.
+        if not commit:
+            raise ValueError("PostForm.save() supports only commit=True")
+        cleaned = self.cleaned_data
+        with transaction.atomic():
+            post = super().save(commit=False)
+            if cleaned.get("cover"):
+                post.cover = cleaned["cover"]
+            elif cleaned.get("remove_cover"):
+                post.cover = None
+            post.save()
+            for image in cleaned.get("remove_images") or []:
+                image.delete()
+            for uploaded in cleaned.get("images") or []:
+                PostImage.objects.create(post=post, image=uploaded)
+        return post
 
 
 class AttendanceForm(forms.ModelForm):
