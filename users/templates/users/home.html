@@ -8,7 +8,7 @@
 
 {% block content %}
     <h1>Вітаю вдома, {{ user.first_name }}</h1>
-    <p>Ваш рейтинг складає: {{ user.rating }} PR.<br>Роль: {{ user.get_role_display }}.<br>Статус: {{ user.get_status_display }}.</p>
+    <p>PR за {{ reputation.semester_label }}: {{ reputation.semester }}.<br>PR за весь час: {{ reputation.total }}.<br>Роль: {{ user.get_role_display }}.<br>Статус: {{ user.get_status_display }}.</p>
     <nav class="home-links">
         <a href="{% url 'frontpage:index' %}">Повернутися назад</a>
         <a href="{% url 'users:posts' %}">Стрічка новин</a>

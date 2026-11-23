@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.admin import ModelAdmin
 from django.db.models import Count
 from users.models import Post
-from .models import Attachment, PostAttendance
+from .models import Attachment, AttendanceEvent, FAQItem, PostAttendance
 from .validators import validate_certificate
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
@@ -20,7 +20,6 @@ class CustomUserCreationForm(UserCreationForm):
             "group",
             "role",
             "status",
-            "rating",
             "description",
         )
 
@@ -38,11 +37,11 @@ class CustomUserAdmin(UserAdmin):
         (None, {"fields": ("username", "password")}),
         (
             "Особиста інформація",
-            {"fields": ("first_name", "last_name", "email", "phone_number",)},
+            {"fields": ("first_name", "last_name", "email", "phone_number", "avatar",)},
         ),
         (
             "Додаткові поля",
-            {"fields": ("group", "role", "status", "rating", "description",)},
+            {"fields": ("group", "role", "status", "description",)},
         ),
         (
             "Права доступу",
@@ -75,14 +74,13 @@ class CustomUserAdmin(UserAdmin):
                     "group",
                     "role",
                     "status",
-                    "rating",
                     "description",
                 ),
             },
         ),
     )
 
-    list_display = ["username", "first_name", "last_name", "email", "role", "group", "status", "rating", "is_staff"]
+    list_display = ["username", "first_name", "last_name", "email", "role", "group", "status", "is_staff"]
     list_filter = ["group", "status", "role", "is_staff",]
 
 @admin.register(Post)
@@ -112,6 +110,25 @@ class AttachmentInline(admin.TabularInline):
     max_num = 1  # one certificate per request, like the public form
 
 
+class AttendanceEventInline(admin.TabularInline):
+    # Read-only decision history
+    model = AttendanceEvent
+    extra = 0
+    can_delete = False
+    fields = ["created_at", "actor", "action", "old_reputation", "new_reputation", "comment"]
+    readonly_fields = fields
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(FAQItem)
+class FAQItemAdmin(ModelAdmin):
+    list_display = ["question", "audience", "order", "is_published"]
+    list_editable = ["order", "is_published"]
+    list_filter = ["audience"]
+
+
 @admin.register(PostAttendance)
 class PostAttendanceAdmin(ModelAdmin):
     list_display = ["user", "post", "status", "created_at", "has_certificate"]
@@ -120,7 +137,7 @@ class PostAttendanceAdmin(ModelAdmin):
     list_select_related = ["user", "post"]
     raw_id_fields = ["user", "post"]
     readonly_fields = ["created_at", "last_edit"]
-    inlines = [AttachmentInline]
+    inlines = [AttachmentInline, AttendanceEventInline]
     actions = ["approve_selected", "reject_selected"]
     ordering = ["-created_at"]
 

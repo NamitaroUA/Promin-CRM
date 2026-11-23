@@ -2,6 +2,10 @@ from django.db.models import SET_NULL, CASCADE
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 
+# Allowed reputation points (PR) for one approved request
+REPUTATION_CHOICES = [(0, "0 PR"), (5, "5 PR"), (10, "10 PR"), (15, "15 PR"), (20, "20 PR")]
+
+
 # Create your models here.
 class User(AbstractUser):
     """
@@ -30,7 +34,7 @@ class User(AbstractUser):
 
     group = models.CharField(max_length=10, blank=True, verbose_name="Група")
 
-    rating = models.IntegerField(default=0, verbose_name="Рейтинг")
+    avatar = models.ImageField(upload_to="avatars/", null=True, blank=True, verbose_name="Фото профілю")
     description = models.TextField(blank=True, verbose_name="Опис")
 
 
@@ -58,6 +62,10 @@ class Post(models.Model):
     post_type = models.CharField(max_length=50, choices=POST_TYPES, default="event", verbose_name="Тип посту")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Створено")
     last_edit = models.DateTimeField(auto_now=True, verbose_name="Оновлено")
+    # Nullable only because old posts have no dates; forms will require them
+    starts_at = models.DateTimeField(null=True, blank=True, verbose_name="Початок заходу")
+    ends_at = models.DateTimeField(null=True, blank=True, verbose_name="Кінець заходу")
+    cover = models.ImageField(upload_to="posts/covers/%Y/%m/", null=True, blank=True, verbose_name="Обкладинка")
 
     def __str__(self):
         return self.title
@@ -65,7 +73,7 @@ class Post(models.Model):
 # Multiple images/files for a single post implementation
 class PostImage(models.Model):
     post = models.ForeignKey(Post, on_delete=CASCADE, related_name="images")
-    image = models.ImageField(verbose_name="Зображення")
+    image = models.ImageField(upload_to="posts/images/%Y/%m/", verbose_name="Зображення")
     last_edit = models.DateTimeField(auto_now=True, verbose_name="Оновлено")
 
 class PostFile(models.Model):
@@ -94,6 +102,39 @@ class PostAttendance(models.Model):
     last_edit = models.DateTimeField(auto_now=True, verbose_name="Оновлено")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending", verbose_name="Статус")
     review_comment = models.TextField(blank=True, verbose_name="Причина відхилення")
+    # null = not awarded yet
+    reputation = models.PositiveSmallIntegerField(null=True, blank=True, choices=REPUTATION_CHOICES, verbose_name="Репутація (PR)")
+    # Decides which semester the PR counts in
+    approved_at = models.DateTimeField(null=True, blank=True, verbose_name="Дата підтвердження")
+
+
+class AttendanceEvent(models.Model):
+    """History of decisions on a request (who did what and when)."""
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        verbose_name = "Подія заявки"
+        verbose_name_plural = "Події заявки"
+
+    ACTION_CHOICES = [
+        ("submitted", "Подано"),
+        ("resubmitted", "Подано повторно"),
+        ("edited", "Змінено студентом"),
+        ("approved", "Підтверджено"),
+        ("pr_changed", "Змінено PR"),
+        ("rejected", "Відхилено"),
+    ]
+
+    attendance = models.ForeignKey(PostAttendance, on_delete=CASCADE, related_name="events")
+    actor = models.ForeignKey(User, null=True, blank=True, on_delete=SET_NULL, related_name="+")
+    action = models.CharField(max_length=20, choices=ACTION_CHOICES, verbose_name="Дія")
+    old_reputation = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Старий PR")
+    new_reputation = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="Новий PR")
+    comment = models.TextField(blank=True, verbose_name="Коментар")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Дата")
+
+    def __str__(self):
+        return f"{self.get_action_display()} ({self.attendance_id})"
 
 # Multiple attachments for single PostAttendance implementation
 class Attachment(models.Model):
@@ -107,3 +148,25 @@ class Attachment(models.Model):
     def is_image(self):
         # Compressed certificates are images; small PDFs are kept as PDF
         return self.file.name.rsplit(".", 1)[-1].lower() in self.IMAGE_EXTENSIONS
+
+
+class FAQItem(models.Model):
+    AUDIENCE_CHOICES = [
+        ("all", "Усі"),
+        ("student", "Студенти"),
+        ("teacher", "Викладачі"),
+    ]
+
+    class Meta:
+        ordering = ["audience", "order", "id"]
+        verbose_name = "Питання FAQ"
+        verbose_name_plural = "Питання FAQ"
+
+    question = models.CharField(max_length=255, verbose_name="Питання")
+    answer = models.TextField(verbose_name="Відповідь")
+    audience = models.CharField(max_length=20, choices=AUDIENCE_CHOICES, default="all", verbose_name="Для кого")
+    order = models.PositiveSmallIntegerField(default=0, verbose_name="Порядок")
+    is_published = models.BooleanField(default=True, verbose_name="Опубліковано")
+
+    def __str__(self):
+        return self.question

@@ -1,3 +1,4 @@
+import datetime
 import io
 from unittest import mock
 
@@ -14,11 +15,16 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 
 from users.admin import AttachmentAdminForm
 from users.forms import AttendanceForm
 from users.utils import can_review_post, is_root_editor
-from users.models import Attachment, Post, PostAttendance
+from users.models import Attachment, Post, PostAttendance, PostImage
+from users.reputation import (
+    Semester, academic_year_range, current_semester, reputation_between,
+    reputation_summary, semester_for,
+)
 from users.validators import validate_certificate
 
 
@@ -910,3 +916,202 @@ class CertificatePreviewTests(TestCase):
 
     def test_post_str(self):
         self.assertEqual(str(self.post), self.post.title)
+
+
+def _kyiv(*args):
+    return timezone.make_aware(datetime.datetime(*args))
+
+
+class SemesterTests(SimpleTestCase):
+    def test_boundaries_in_kyiv_time(self):
+        self.assertEqual(semester_for(_kyiv(2026, 7, 31, 23, 59)), Semester(2025, 2))
+        self.assertEqual(semester_for(_kyiv(2026, 8, 1, 0, 0)), Semester(2026, 1))
+        self.assertEqual(semester_for(_kyiv(2026, 12, 31, 23, 59)), Semester(2026, 1))
+        self.assertEqual(semester_for(_kyiv(2027, 1, 1, 0, 0)), Semester(2026, 2))
+
+    def test_utc_instant_converted_to_local(self):
+        # 21:30 UTC on 31 Jul is already 1 Aug in Kyiv (UTC+3)
+        dt = datetime.datetime(2026, 7, 31, 21, 30, tzinfo=datetime.timezone.utc)
+        self.assertEqual(semester_for(dt), Semester(2026, 1))
+
+    def test_start_end(self):
+        s1, s2 = Semester(2026, 1), Semester(2026, 2)
+        self.assertEqual(s1.start, _kyiv(2026, 8, 1))
+        self.assertEqual(s1.end, _kyiv(2027, 1, 1))
+        self.assertEqual(s2.start, _kyiv(2027, 1, 1))
+        self.assertEqual(s2.end, _kyiv(2027, 8, 1))
+        self.assertEqual(academic_year_range(2026), (_kyiv(2026, 8, 1), _kyiv(2027, 8, 1)))
+
+    def test_labels_and_key(self):
+        s = Semester(2026, 1)
+        self.assertEqual(s.label, "1-й семестр 2026/27")
+        self.assertEqual(s.short_label, "1-й сем. 2026/27")
+        self.assertEqual(s.key, "2026-1")
+        self.assertEqual(Semester(2099, 2).label, "2-й семестр 2099/00")
+
+    def test_from_key_next_previous(self):
+        self.assertEqual(Semester.from_key("2026-2"), Semester(2026, 2))
+        with self.assertRaises(ValueError):
+            Semester.from_key("2026-3")
+        self.assertEqual(Semester(2026, 1).next(), Semester(2026, 2))
+        self.assertEqual(Semester(2026, 2).next(), Semester(2027, 1))
+        self.assertEqual(Semester(2026, 1).previous(), Semester(2025, 2))
+        self.assertEqual(Semester(2026, 2).previous(), Semester(2026, 1))
+        self.assertLess(Semester(2026, 2), Semester(2027, 1))
+
+    def test_current_semester(self):
+        with mock.patch("django.utils.timezone.now", return_value=_kyiv(2026, 11, 23, 12)):
+            self.assertEqual(current_semester(), Semester(2026, 1))
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class ReputationSumTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.user = User.objects.create_user(username="stu", password="x")
+        self.author = User.objects.create_user(username="auth", password="x")
+        self.n = 0
+
+    def add(self, status="approved", reputation=None, approved_at=None):
+        self.n += 1
+        post = Post.objects.create(title=f"P{self.n}", author=self.author)
+        return PostAttendance.objects.create(
+            user=self.user, post=post, status=status,
+            reputation=reputation, approved_at=approved_at,
+        )
+
+    def test_sum_rules(self):
+        self.add(reputation=10, approved_at=_kyiv(2026, 9, 1))
+        self.add(reputation=None, approved_at=_kyiv(2026, 9, 2))
+        self.add(status="rejected", reputation=20, approved_at=_kyiv(2026, 9, 3))
+        self.add(status="pending", reputation=20, approved_at=_kyiv(2026, 9, 4))
+        self.add(reputation=5, approved_at=_kyiv(2027, 2, 1))
+        sem = Semester(2026, 1)
+        self.assertEqual(reputation_between(self.user, sem.start, sem.end), 10)
+        self.assertEqual(reputation_between(self.user, sem.end), 5)
+        self.assertEqual(reputation_between(self.user, end=sem.end), 10)
+        self.assertEqual(reputation_between(self.user), 15)
+
+    def test_empty_is_zero(self):
+        self.assertEqual(reputation_between(self.user), 0)
+
+    def test_end_is_exclusive(self):
+        sem = Semester(2026, 1)
+        self.add(reputation=10, approved_at=sem.end)
+        self.assertEqual(reputation_between(self.user, sem.start, sem.end), 0)
+
+    def test_summary(self):
+        self.add(reputation=10, approved_at=_kyiv(2026, 9, 1))
+        self.add(reputation=15, approved_at=_kyiv(2026, 3, 1))
+        with mock.patch("django.utils.timezone.now", return_value=_kyiv(2026, 11, 23, 12)):
+            summary = reputation_summary(self.user)
+        self.assertEqual(
+            summary,
+            {"semester": 10, "total": 25, "semester_label": "1-й семестр 2026/27"},
+        )
+
+    def test_home_and_profile_pages(self):
+        self.add(reputation=10, approved_at=timezone.now())
+        self.client.force_login(self.user)
+        for url in (reverse("users:home"), reverse("users:profile", args=[self.user.pk])):
+            html = self.client.get(url).content.decode()
+            self.assertIn("PR за весь час: 10", html)
+            self.assertIn(f"PR за {current_semester().label}: 10", html)
+
+
+class ApprovedAtMigrationTests(TransactionTestCase):
+    before = [("users", "0005_reputation_history_faq_avatar")]
+    after = [("users", "0006_set_approved_at")]
+
+    def tearDown(self):
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
+    def test_sets_approved_at_for_approved_only(self):
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.before)
+        apps = executor.loader.project_state(self.before).apps
+        User = apps.get_model("users", "User")
+        HPost = apps.get_model("users", "Post")
+        HAtt = apps.get_model("users", "PostAttendance")
+        author = User.objects.create(username="a", first_name="a", last_name="a")
+        users = [User.objects.create(username=f"s{i}", first_name="a", last_name="a") for i in range(3)]
+        post = HPost.objects.create(title="P", author=author)
+        atts = [
+            HAtt.objects.create(user=u, post=post, status=st)
+            for u, st in zip(users, ["approved", "pending", "rejected"])
+        ]
+
+        executor = MigrationExecutor(connection)
+        executor.migrate(self.after)
+        apps = executor.loader.project_state(self.after).apps
+        HAtt = apps.get_model("users", "PostAttendance")
+        approved, pending, rejected = (HAtt.objects.get(pk=a.pk) for a in atts)
+        self.assertEqual(approved.approved_at, approved.last_edit)
+        self.assertIsNone(pending.approved_at)
+        self.assertIsNone(rejected.approved_at)
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class MediaCleanupTests(TestCase):
+    def png(self, name):
+        return SimpleUploadedFile(name, _image_bytes("PNG"), content_type="image/png")
+
+    def test_replacing_avatar_deletes_old_file(self):
+        user = get_user_model().objects.create_user(username="u", password="x")
+        user.avatar = self.png("a.png")
+        user.save()
+        old = user.avatar.name
+        self.assertTrue(default_storage.exists(old))
+        user.avatar = self.png("b.png")
+        with self.captureOnCommitCallbacks(execute=True):
+            user.save()
+        self.assertFalse(default_storage.exists(old))
+        self.assertTrue(default_storage.exists(user.avatar.name))
+
+    def test_clearing_avatar_deletes_file(self):
+        user = get_user_model().objects.create_user(username="u", password="x")
+        user.avatar = self.png("a.png")
+        user.save()
+        old = user.avatar.name
+        user.avatar = None
+        with self.captureOnCommitCallbacks(execute=True):
+            user.save()
+        self.assertFalse(default_storage.exists(old))
+
+    def test_saving_without_change_keeps_file(self):
+        user = get_user_model().objects.create_user(username="u", password="x")
+        user.avatar = self.png("a.png")
+        user.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            user.save()
+        self.assertTrue(default_storage.exists(user.avatar.name))
+
+    def test_deleting_user_deletes_avatar(self):
+        user = get_user_model().objects.create_user(username="u", password="x")
+        user.avatar = self.png("a.png")
+        user.save()
+        name = user.avatar.name
+        with self.captureOnCommitCallbacks(execute=True):
+            user.delete()
+        self.assertFalse(default_storage.exists(name))
+
+    def test_post_cover_and_images(self):
+        post = Post.objects.create(title="P", cover=self.png("c.png"))
+        img = PostImage.objects.create(post=post, image=self.png("i.png"))
+        cover_name, img_name = post.cover.name, img.image.name
+        self.assertTrue(default_storage.exists(cover_name))
+        self.assertTrue(default_storage.exists(img_name))
+        with self.captureOnCommitCallbacks(execute=True):
+            img.delete()
+        self.assertFalse(default_storage.exists(img_name))
+        self.assertTrue(default_storage.exists(cover_name))
+        post.cover = self.png("c2.png")
+        with self.captureOnCommitCallbacks(execute=True):
+            post.save()
+        self.assertFalse(default_storage.exists(cover_name))
+        new_name = post.cover.name
+        with self.captureOnCommitCallbacks(execute=True):
+            post.delete()
+        self.assertFalse(default_storage.exists(new_name))

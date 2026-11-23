@@ -1,8 +1,8 @@
 from django.db import transaction
-from django.db.models.signals import post_delete
+from django.db.models.signals import post_delete, pre_save
 from django.dispatch import receiver
 
-from .models import Attachment
+from .models import Attachment, Post, PostImage, User
 
 
 # Django does not remove the stored file when a model row is deleted.
@@ -17,3 +17,45 @@ def delete_attachment_file(sender, instance, **kwargs):
     # the row stays and so must its file. robust=True logs a storage error
     # instead of breaking the user's request.
     transaction.on_commit(lambda: storage.delete(name), robust=True)
+
+
+def _delete_file_after_commit(field_file):
+    if not field_file:
+        return
+    storage, name = field_file.storage, field_file.name
+    transaction.on_commit(lambda: storage.delete(name), robust=True)
+
+
+@receiver(post_delete, sender=PostImage)
+def delete_post_image_file(sender, instance, **kwargs):
+    _delete_file_after_commit(instance.image)
+
+
+@receiver(post_delete, sender=Post)
+def delete_post_cover_file(sender, instance, **kwargs):
+    _delete_file_after_commit(instance.cover)
+
+
+@receiver(post_delete, sender=User)
+def delete_user_avatar_file(sender, instance, **kwargs):
+    _delete_file_after_commit(instance.avatar)
+
+
+def _delete_replaced_file(model, instance, field):
+    # Replaced or cleared file: remove the OLD one once the save commits
+    if instance.pk is None:
+        return
+    old = model.objects.filter(pk=instance.pk).values_list(field, flat=True).first()
+    if old and old != getattr(instance, field).name:
+        storage = getattr(instance, field).storage
+        transaction.on_commit(lambda: storage.delete(old), robust=True)
+
+
+@receiver(pre_save, sender=User)
+def delete_replaced_avatar(sender, instance, **kwargs):
+    _delete_replaced_file(User, instance, "avatar")
+
+
+@receiver(pre_save, sender=Post)
+def delete_replaced_cover(sender, instance, **kwargs):
+    _delete_replaced_file(Post, instance, "cover")

@@ -1,6 +1,7 @@
 from .utils import is_editor, is_root_editor, can_review_post
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from .reputation import reputation_summary
 from .forms import PostForm, AttendanceForm
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
@@ -16,7 +17,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 @login_required
 def home(request):
-    context = {}
+    context = {"reputation": reputation_summary(request.user)}
     root = is_root_editor(request.user)
     if root or is_editor(request.user):
         pending = PostAttendance.objects.filter(status="pending")
@@ -28,7 +29,7 @@ def home(request):
 @login_required
 def profile(request, pk):
     userObj = get_object_or_404(User, pk=pk)
-    context = {'userObj': userObj}
+    context = {'userObj': userObj, 'reputation': reputation_summary(userObj)}
 
     return render(request, "users/profile.html", context)
 
