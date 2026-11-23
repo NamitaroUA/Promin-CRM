@@ -251,6 +251,7 @@ class ProfileForm(forms.ModelForm):
         model = User
         fields = ("description", "phone_number")
         labels = {"phone_number": "Телефон"}
+        help_texts = {"phone_number": "Бачать лише ви та викладачі."}
 
     def clean_description(self):
         return (self.cleaned_data.get("description") or "").strip()

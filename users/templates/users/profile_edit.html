@@ -7,41 +7,49 @@
 {% endblock %}
 
 {% block content %}
-<h1>Редагування профілю</h1>
+<div class="page-head">
+    <div>
+        <h1>Редагування профілю</h1>
+    </div>
+</div>
 
-<form method="post" enctype="multipart/form-data" class="form-stack">
+<form method="post" enctype="multipart/form-data">
     {% csrf_token %}
     {{ form.non_field_errors }}
     <div class="split">
-        <section class="split__side card">
-            {% include "users/includes/avatar.html" with person=userObj size="lg" %}
+        <section class="split__side card photo-card">
+            <h2>{{ form.avatar.label }}</h2>
+            <div class="avatar-wrap" data-avatar-current>{% include "users/includes/avatar.html" with person=userObj size="lg" %}</div>
             <div class="dropzone">
                 {{ form.avatar.errors }}
-                <label for="{{ form.avatar.id_for_label }}">{{ form.avatar.label }}</label>
+                <label for="{{ form.avatar.id_for_label }}">Завантажити фото</label>
                 {{ form.avatar }}
                 <span class="helptext">{{ form.avatar.help_text }}</span>
             </div>
+            {% if userObj.avatar %}
             {{ form.remove_avatar.errors }}
             <label class="check" for="{{ form.remove_avatar.id_for_label }}">{{ form.remove_avatar }} {{ form.remove_avatar.label }}</label>
+            {% endif %}
         </section>
-        <section class="split__main card">
-            <p>
-                {{ userObj.first_name }} {{ userObj.last_name }}, @{{ userObj.username }}<br>
-                Роль: {{ userObj.get_role_display }}{% if userObj.group %}, група: {{ userObj.group }}{% endif %}, статус: {{ userObj.get_status_display }}.<br>
-                Ім'я, роль, група й статус. Змінює лише адміністратор.
-            </p>
-            {{ form.description.errors }}
-            <label for="{{ form.description.id_for_label }}">{{ form.description.label }}</label>
-            {{ form.description }}
-            {{ form.phone_number.errors }}
-            <label for="{{ form.phone_number.id_for_label }}">{{ form.phone_number.label }}</label>
-            {{ form.phone_number }}
-            {% if form.phone_number.help_text %}<span class="helptext">{{ form.phone_number.help_text }}</span>{% endif %}
+        <section class="split__main card form-stack">
+            <h2>Дані профілю</h2>
+            <div class="field">{{ form.description.as_field_group }}</div>
+            <div class="field">{{ form.phone_number.as_field_group }}</div>
+            <div>
+                <p class="quote__label">Змінює лише адміністратор</p>
+                <div class="actions">
+                    <span class="chip chip--neutral">{{ userObj.last_name }} {{ userObj.first_name }}</span>
+                    <span class="chip chip--neutral">{{ userObj.get_role_display }}</span>
+                    {% if userObj.group %}<span class="chip chip--neutral">Група {{ userObj.group }}</span>{% endif %}
+                    <span class="chip chip--neutral">{{ userObj.get_status_display }}</span>
+                </div>
+            </div>
+            <p><a href="{% url 'password_change' %}" class="more-link">Змінити пароль</a></p>
+            <div class="actions actions--end">
+                <a href="{% url 'users:profile' pk=userObj.pk %}" class="btn btn--secondary">Скасувати</a>
+                <button type="submit" class="btn btn--primary">Зберегти</button>
+            </div>
         </section>
-    </div>
-    <div class="actions actions--end">
-        <a href="{% url 'users:profile' pk=userObj.pk %}" class="btn btn--secondary">Повернутися до профілю</a>
-        <button type="submit" class="btn btn--primary">Зберегти</button>
     </div>
 </form>
 <script type="module" src="{% static 'js/certificate_compress.js' %}"></script>

@@ -126,9 +126,20 @@ def profile(request, pk):
     counts = achievements.status_counts(attendances)
     # Other people see only approved requests
     visible = attendances if is_own else attendances.filter(status="approved")
-    visible = visible.select_related("post").order_by(
+    visible = visible.select_related("post").prefetch_related("attachments").order_by(
         Coalesce("approved_at", "created_at").desc(), "-id"
     )
+    # Approved participations per post type, for the "directions" bars
+    per_type = {
+        row["post__post_type"]: row["n"]
+        for row in attendances.filter(status="approved")
+        .order_by().values("post__post_type").annotate(n=Count("id"))
+    }
+    top = max(per_type.values(), default=0)
+    directions = [
+        {"label": label, "count": per_type.get(key, 0), "pct": round(100 * per_type.get(key, 0) / top) if top else 0}
+        for key, label in Post.POST_TYPES
+    ]
     context = {
         'userObj': userObj,
         'reputation': reputation_summary(userObj),
@@ -137,6 +148,7 @@ def profile(request, pk):
         'approved_count': counts["approved"],
         'pending_count': counts["pending"],
         'recent': list(visible[:PROFILE_ACHIEVEMENTS_LIMIT]),
+        'directions': directions,
     }
 
     return render(request, "users/profile.html", context)

@@ -260,22 +260,27 @@ export function attachCompressor(input) {
   const imageMode = input.hasAttribute("data-compress-image");
   let preview = null;
   let previewUrl = null;
+  // The preview takes the place of the current avatar when the page marks one.
+  const current = avatarMode ? document.querySelector("[data-avatar-current]") : null;
   const showPreview = (file) => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = null;
     if (!file) {
       if (preview) preview.hidden = true;
+      if (current) current.hidden = false;
       return;
     }
     if (!preview) {
       preview = document.createElement("img");
       preview.alt = "Попередній перегляд фото";
       preview.className = "avatar avatar--lg avatar-preview";
-      status.insertAdjacentElement("afterend", preview);
+      if (current) current.insertAdjacentElement("beforebegin", preview);
+      else status.insertAdjacentElement("afterend", preview);
     }
     previewUrl = URL.createObjectURL(file);
     preview.src = previewUrl;
     preview.hidden = false;
+    if (current) current.hidden = true;
   };
   let latest = 0;
 

@@ -5,7 +5,11 @@
 {% endblock %}
 
 {% block content %}
-<h1>Допомога</h1>
+<div class="page-head">
+    <div>
+        <h1>Допомога</h1>
+    </div>
+</div>
 
 <nav class="tabs" aria-label="Розділи допомоги">
     {% for key, label in tabs %}
@@ -15,10 +19,10 @@
 
 <div class="split">
     <section class="split__main card">
-        <form method="get" role="search" class="actions">
+        <form method="get" role="search" class="search-row">
             <input type="hidden" name="tab" value="{{ tab }}">
-            <input type="search" name="q" value="{{ q }}" maxlength="100" aria-label="Пошук у питаннях" class="grow">
-            <button type="submit" class="btn btn--secondary">Шукати</button>
+            <input type="search" name="q" value="{{ q }}" maxlength="100" placeholder="Пошук по питаннях" aria-label="Пошук по питаннях">
+            <button type="submit" class="btn btn--secondary btn--sm">Шукати</button>
         </form>
         <div class="faq">
             {% for item in items %}
@@ -32,22 +36,25 @@
         </div>
     </section>
 
-    <aside id="pr" class="split__side card">
-        <h2>Як нараховується репутація (PR)</h2>
+    <aside id="pr" class="split__side card card--tight">
+        <h2 class="card__head">Як нараховується репутація (PR)</h2>
         <ul>
             {% for row in pr_rows %}
-            <li class="side-row">
+            <li class="rule-row">
                 <span class="pr">{{ row.label }}</span>
                 <span>{{ row.text }}</span>
             </li>
             {% endfor %}
         </ul>
-        <p class="muted">1-й семестр: 1 серпня – 31 грудня, 2-й: 1 січня – 31 липня. PR зараховується в семестр підтвердження заявки.</p>
+        <p class="muted small">1-й семестр: 1 серпня – 31 грудня, 2-й: 1 січня – 31 липня. PR зараховується в семестр підтвердження заявки.</p>
     </aside>
 </div>
 
-<section class="card">
-    <h2>Не знайшли відповіді?</h2>
-    <p><a href="mailto:{{ support_email }}" class="btn btn--primary">{{ support_email }}</a></p>
+<section class="card contact">
+    <div>
+        <h2>Не знайшли відповіді?</h2>
+        <p class="muted">Напишіть нам: {{ support_email }}</p>
+    </div>
+    <a href="mailto:{{ support_email }}" class="btn btn--primary">Написати листа</a>
 </section>
 {% endblock %}

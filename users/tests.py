@@ -869,8 +869,8 @@ class ReputationSumTests(TestCase):
         self.assertIn('<p class="stat__value">10</p>', html)
         self.assertIn(f"PR за {current_semester().label}", html)
         html = self.client.get(reverse("users:profile", args=[self.user.pk])).content.decode()
-        self.assertIn('<p class="stat__value">10</p><p class="stat__label">PR за весь час</p>', html)
-        self.assertIn(f'<p class="stat__value">10</p><p class="stat__label">PR, {current_semester().label}</p>', html)
+        self.assertIn('<p class="stat__label">PR за весь час</p><p class="stat__value">10</p>', html)
+        self.assertIn(f'<p class="stat__label">PR, {current_semester().label}</p><p class="stat__value">10</p>', html)
 
 
 class ApprovedAtMigrationTests(TransactionTestCase):
@@ -2079,7 +2079,7 @@ class HelpPageTests(TestCase):
         self.assertContains(response, "Не знайшли відповіді?")
         self.assertContains(
             response,
-            '<a href="mailto:bogdankodinets@gmail.com" class="btn btn--primary">bogdankodinets@gmail.com</a>',
+            '<a href="mailto:bogdankodinets@gmail.com" class="btn btn--primary">Написати листа</a>',
             html=True,
         )
 

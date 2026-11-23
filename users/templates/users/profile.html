@@ -1,9 +1,7 @@
 {% extends "users/base.html" %}
 
-{% load static %}
-
 {% block title %}
-Профіль {{userObj.first_name}}
+{% if userObj.last_name or userObj.first_name %}{{ userObj.last_name }} {{ userObj.first_name }}{% else %}{{ userObj.username }}{% endif %}
 {% endblock %}
 
 
@@ -11,55 +9,71 @@
 <header class="card profile-card">
     <div class="avatar-wrap">
         {% include "users/includes/avatar.html" with person=userObj size="lg" %}
-        {% if is_own %}<a href="{% url 'users:profile_edit' %}" class="avatar-edit" aria-label="Редагувати профіль"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></a>{% endif %}
+        {% if is_own %}<a href="{% url 'users:profile_edit' %}" class="avatar-edit" aria-label="Змінити фото"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></a>{% endif %}
     </div>
     <div class="profile-card__body">
-        <h1>{{ userObj.first_name }} {{ userObj.last_name }}</h1>
-        <p class="muted">@{{ userObj.username }}</p>
-        <div class="actions">
-            <span class="chip chip--soft">Роль: {{ userObj.get_role_display }}</span>
-            {% if userObj.group %}<span class="chip chip--neutral">Група: {{ userObj.group }}</span>{% endif %}
-            <span class="chip chip--approved">Статус: {{ userObj.get_status_display }}</span>
+        <div class="profile-card__name">
+            <h1>{% if userObj.last_name or userObj.first_name %}{{ userObj.last_name }} {{ userObj.first_name }}{% else %}{{ userObj.username }}{% endif %}</h1>
+            <span class="muted">@{{ userObj.username }}</span>
         </div>
-        {% if userObj.description %}
-        <h2>Про себе</h2>
-        <p>{{ userObj.description|linebreaksbr }}</p>
-        {% endif %}
-        {% if show_phone and userObj.phone_number %}<p>Телефон: {{ userObj.phone_number }}</p>{% endif %}
-        {% if is_own %}<div class="actions"><a href="{% url 'users:profile_edit' %}" class="btn btn--secondary">Редагувати профіль</a></div>{% endif %}
+        <div class="actions">
+            <span class="chip chip--soft">{{ userObj.get_role_display }}</span>
+            {% if userObj.group %}<span class="chip chip--neutral">Група {{ userObj.group }}</span>{% endif %}
+            <span class="chip chip--approved">{{ userObj.get_status_display }}</span>
+        </div>
+        {% if userObj.description %}<p class="profile-card__about">{{ userObj.description|linebreaksbr }}</p>{% endif %}
+        {% if show_phone and userObj.phone_number %}<p><a href="tel:{{ userObj.phone_number }}">{{ userObj.phone_number }}</a></p>{% endif %}
     </div>
+    {% if is_own %}<a href="{% url 'users:profile_edit' %}" class="btn btn--secondary profile-card__edit">Редагувати профіль</a>{% endif %}
 </header>
 
 <div class="stats">
-    <div class="stat"><p class="stat__value">{{ reputation.semester }}</p><p class="stat__label">PR, {{ reputation.semester_label }}</p></div>
-    <div class="stat"><p class="stat__value">{{ reputation.total }}</p><p class="stat__label">PR за весь час</p></div>
-    <div class="stat"><p class="stat__value">{{ approved_count }}</p><p class="stat__label">підтверджено</p></div>
-    {% if is_own %}<div class="stat"><p class="stat__value">{{ pending_count }}</p><p class="stat__label">на розгляді</p></div>{% endif %}
+    <div class="stat stat--primary"><p class="stat__label">PR, {{ reputation.semester_label }}</p><p class="stat__value">{{ reputation.semester }}</p></div>
+    <div class="stat"><p class="stat__label">PR за весь час</p><p class="stat__value">{{ reputation.total }}</p></div>
+    <div class="stat"><p class="stat__label">Підтверджені участі</p><p class="stat__value">{{ approved_count }}</p></div>
+    {% if is_own %}<div class="stat stat--warning"><p class="stat__label">Заявки на розгляді</p><p class="stat__value">{{ pending_count }}</p></div>{% endif %}
 </div>
 
-<section class="card">
-    <h2>Досягнення</h2>
-    {% if recent %}
-    <ul>
-        {% for att in recent %}
-        <li class="side-row">
-            <div class="list-row__body">
-                {% if is_own %}<a href="{% url 'users:attendance_detail' att.pk %}" class="list-row__title">{{ att.post.title }}</a>{% else %}<a href="{% url 'users:post_detail' att.post.pk %}" class="list-row__title">{{ att.post.title }}</a>{% endif %}
-                <p>{{ att.description }}</p>
-            </div>
-            <div class="actions">
-                {% if is_own %}<span class="chip chip--{{ att.status }}">{{ att.get_status_display }}</span>{% endif %}
-                <span class="muted">{% if att.status == "approved" %}{{ att.approved_at|date:"d.m.Y" }}{% else %}{{ att.created_at|date:"d.m.Y" }}{% endif %}</span>
-                {% if att.status == "approved" and att.reputation is not None %}<span class="pr">{{ att.reputation }} PR</span>{% endif %}
-            </div>
-        </li>
-        {% endfor %}
-    </ul>
-    {% else %}
-    <p class="empty">Досягнень поки немає.</p>
-    {% endif %}
-    {% if is_own %}<p><a href="{% url 'users:achievements' %}?view=mine">Усі досягнення</a></p>{% endif %}
-</section>
+<div class="split">
+    <section class="split__main card list">
+        <div class="list-head">
+            <h2>Досягнення</h2>
+            {% if is_own and recent %}<a href="{% url 'users:achievements' %}?view=mine" class="more-link">Усі досягнення →</a>{% endif %}
+        </div>
+        <ul>
+            {% for att in recent %}
+            <li class="list-row">
+                {% if is_own %}
+                {% for attachment in att.attachments.all %}
+                {% include "users/includes/certificate.html" %}
+                {% empty %}
+                <span class="thumb thumb--empty" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 3h7l5 5v13H7z"></path><path d="M14 3v5h5"></path></svg></span>
+                {% endfor %}
+                {% endif %}
+                <div class="list-row__body">
+                    <a href="{% if is_own %}{% url 'users:attendance_detail' att.pk %}{% else %}{% url 'users:post_detail' att.post.pk %}{% endif %}" class="list-row__title">{{ att.post.title }}</a>
+                    <span class="list-row__meta">{{ att.post.get_post_type_display }}</span>
+                    {% if att.description %}<p>{{ att.description }}</p>{% endif %}
+                    <span class="actions small">{% if is_own %}<span class="chip chip--{{ att.status }}">{{ att.get_status_display }}</span>{% endif %}<span class="muted small">{% if att.status == "approved" %}{{ att.approved_at|date:"d.m.Y" }}{% else %}{{ att.created_at|date:"d.m.Y" }}{% endif %}</span></span>
+                </div>
+                {% if att.status == "approved" and att.reputation is not None %}<span class="pr">{{ att.reputation }} PR</span>{% else %}<span class="pr pr--none">—</span>{% endif %}
+            </li>
+            {% empty %}
+            <li class="empty">Досягнень поки немає.</li>
+            {% endfor %}
+        </ul>
+    </section>
 
-<p><a href="{% url 'users:home' %}">Повернутися назад</a></p>
+    <section class="split__side card card--tight">
+        <h2 class="card__head">Напрями діяльності</h2>
+        <div class="stack">
+            {% for d in directions %}
+            <div class="dir-row">
+                <div class="dir-row__head"><span>{{ d.label }}</span><span class="muted">{{ d.count }}</span></div>
+                <div class="bar"><span style="width: {{ d.pct }}%"></span></div>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+</div>
 {% endblock %}

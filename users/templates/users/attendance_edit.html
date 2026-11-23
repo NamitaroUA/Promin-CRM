@@ -25,8 +25,8 @@
     <form method="post" enctype="multipart/form-data" class="form-stack">
         {% csrf_token %}
         {{ form.non_field_errors }}
-        {{ form.description.as_field_group }}
-        <div class="dropzone">{{ form.certificate.as_field_group }}</div>
+        <div class="field">{{ form.description.as_field_group }}</div>
+        <div class="dropzone"><div class="field">{{ form.certificate.as_field_group }}</div></div>
         <div class="actions actions--end">
             <a href="{% url 'users:post_detail' pk=attendance.post.pk %}" class="btn btn--secondary">Скасувати</a>
             <button type="submit" class="btn btn--primary">Зберегти</button>
