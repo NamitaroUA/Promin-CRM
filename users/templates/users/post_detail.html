@@ -8,28 +8,31 @@
 {% endblock %}
 
 {% block content %}
-{% if user|is_editor and post.author == user %}
-<div class="actions">
-    <a href="{% url 'users:post_edit' pk=post.pk %}" class="btn btn--secondary">Редагувати</a>
+<div class="page-head">
+    <a href="{% url 'users:posts' %}" class="back-link">← До стрічки</a>
+    {% if user|is_editor and post.author == user %}
+    <a href="{% url 'users:post_edit' pk=post.pk %}" class="btn btn--secondary btn--sm">Редагувати</a>
+    {% endif %}
 </div>
-{% endif %}
 
 <article class="card card--flush">
     {% if post.cover %}
     <img src="{{ post.cover.url }}" alt="" class="card__cover card__cover--tall">
     {% endif %}
-    <div class="card__body section">
-        <div class="post-card__meta"><span class="chip">{{ post.get_post_type_display }}</span>{% if post.starts_at %} {% include "users/includes/event_dates.html" %}{% endif %}</div>
+    <div class="card__body">
+        <div class="post-card__meta"><span class="chip">{{ post.get_post_type_display }}</span>{% if post.starts_at %}<span>{% include "users/includes/event_dates.html" %}</span>{% endif %}</div>
         <h1>{{ post.title }}</h1>
-        <p class="muted">{% if post.author %}Автор: <a href="{% url 'users:profile' pk=post.author.pk %}">{{ post.author.last_name }} {{ post.author.first_name }}</a>{% else %}Автор: користувача видалено{% endif %}</p>
-        <p class="muted">Створено: {{ post.created_at }}</p>
-        <p class="muted">Редаговано: {{ post.last_edit }}</p>
-        <p>{{ post.description }}</p>
+        <p class="muted meta-line">
+            <span>{% if post.author %}<a href="{% url 'users:profile' pk=post.author.pk %}">{{ post.author.last_name }} {{ post.author.first_name }}</a>{% else %}Автора видалено{% endif %}</span>
+            <span>опубліковано {{ post.created_at|date:"d.m.Y" }}</span>
+            {% if post.last_edit|date:"Ymd" != post.created_at|date:"Ymd" %}<span>змінено {{ post.last_edit|date:"d.m.Y" }}</span>{% endif %}
+        </p>
+        {% if post.description %}<p class="post-text">{{ post.description }}</p>{% endif %}
         {% with images=post.images.all %}
         {% if images %}
         <div class="gallery">
             {% for image in images %}
-            <a href="{{ image.image.url }}" target="_blank" rel="noopener"><img src="{{ image.image.url }}" alt=""></a>
+            <a href="{{ image.image.url }}" target="_blank" rel="noopener"><img src="{{ image.image.url }}" alt="" loading="lazy"></a>
             {% endfor %}
         </div>
         {% endif %}
@@ -38,56 +41,59 @@
 </article>
 
 {% if my_attendance %}
-<div class="card section">
-    <h2>Ваша заявка</h2>
-    <p>Статус: <span class="chip chip--{{ my_attendance.status }}">{{ my_attendance.get_status_display }}</span></p>
+<section class="card form-stack">
+    <div class="card__head">
+        <h2>Ваша заявка</h2>
+        <span class="actions"><span class="chip chip--{{ my_attendance.status }}">{{ my_attendance.get_status_display }}</span>{% if my_attendance.status == "approved" and my_attendance.reputation is not None %}<span class="pr">{{ my_attendance.reputation }} PR</span>{% endif %}</span>
+    </div>
     {% if my_attendance.status == "rejected" and my_attendance.review_comment %}
-    <p>Причина відхилення: {{ my_attendance.review_comment }}</p>
+    <p class="text-danger">Причина відхилення: {{ my_attendance.review_comment }}</p>
     {% endif %}
-    <p>{{ my_attendance.description }}</p>
-    {% for attachment in my_attendance.attachments.all %}
-    {% include "users/includes/certificate.html" %}
-    {% endfor %}
+    <div class="side-row__main">
+        {% for attachment in my_attendance.attachments.all %}
+        {% include "users/includes/certificate.html" %}
+        {% endfor %}
+        <p>{{ my_attendance.description }}</p>
+    </div>
     <div class="actions">
+        <a href="{% url 'users:attendance_detail' my_attendance.pk %}" class="btn btn--secondary btn--sm">Відкрити заявку</a>
         {% if my_attendance.status == "pending" %}
-        <a href="{% url 'users:attendance_edit' my_attendance.pk %}" class="btn btn--secondary">Редагувати заявку</a>
+        <a href="{% url 'users:attendance_edit' my_attendance.pk %}" class="btn btn--secondary btn--sm">Редагувати заявку</a>
         {% endif %}
         {% if my_attendance.status == "pending" or my_attendance.status == "rejected" %}
-        <form method="post" action="{% url 'users:attendance_withdraw' my_attendance.pk %}">
+        <form method="post" action="{% url 'users:attendance_withdraw' my_attendance.pk %}" onsubmit="return confirm('Відкликати заявку? Її буде видалено разом із сертифікатом.')">
             {% csrf_token %}
-            <button type="submit" class="btn btn--danger">Відкликати заявку</button>
+            <button type="submit" class="btn btn--danger-outline btn--sm">Відкликати заявку</button>
         </form>
         {% endif %}
     </div>
-</div>
+</section>
 {% endif %}
 
 {% if attendance_form %}
-<div class="card">
-    <h2>{% if my_attendance %}Подати заявку повторно{% else %}Я брав участь{% endif %}</h2>
+<section class="card">
+    <h2 class="card__head">{% if my_attendance %}Подати заявку повторно{% else %}Брали участь у цьому заході?{% endif %}</h2>
     <form method="post" action="{% url 'users:attendance_submit' post.pk %}" enctype="multipart/form-data" class="form-stack">
         {% csrf_token %}
-        {{ attendance_form.as_p }}
+        {{ attendance_form.non_field_errors }}
+        {{ attendance_form.description.as_field_group }}
+        <div class="dropzone">{{ attendance_form.certificate.as_field_group }}</div>
         <div class="actions"><button type="submit" class="btn btn--primary">Надіслати заявку</button></div>
     </form>
     <script type="module" src="{% static 'js/certificate_compress.js' %}"></script>
-</div>
+</section>
 {% endif %}
 
 {% if can_review %}
-<div class="section">
-    <h2>Заявки на участь ({{ attendances|length }})</h2>
-    {% if not attendances %}
-    <p class="empty">Заявок поки немає.</p>
-    {% else %}
-    <ul class="list">
+<section class="card list">
+    <div class="list-head"><h2>Заявки на участь ({{ attendances|length }})</h2></div>
+    <ul>
         {% for att in attendances %}
         {% include "users/includes/attendance_review_item.html" %}
+        {% empty %}
+        <li class="empty">Заявок поки немає.</li>
         {% endfor %}
     </ul>
-    {% endif %}
-</div>
+</section>
 {% endif %}
-
-<p><a href="{% url 'users:posts' %}">Повернутися назад</a></p>
 {% endblock %}

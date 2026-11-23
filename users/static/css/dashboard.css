@@ -83,6 +83,7 @@ img { max-width: 100%; }
 /* ---- Page head ---- */
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; }
 .page-head > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.more-link { font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap; }
 .back-link { align-self: flex-start; font-size: 14px; font-weight: 500; text-decoration: none; }
 
 /* ---- Cards ---- */
@@ -146,6 +147,8 @@ img { max-width: 100%; }
 .stat--warning .stat__value { color: var(--warning); }
 .stat--success .stat__value { color: var(--success); }
 .stat a { text-decoration: none; }
+a.stat { display: block; color: inherit; text-decoration: none; transition: box-shadow 0.15s; }
+a.stat:hover { color: inherit; box-shadow: 0 4px 18px rgba(16, 24, 22, 0.14); }
 .pr-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 32px; }
 .pr-summary .stat__value { font-size: 40px; }
 .pr-summary__link { margin-left: auto; font-size: 14px; font-weight: 600; text-decoration: none; }
@@ -186,14 +189,19 @@ img { max-width: 100%; }
 .list-row__body p { margin: 0; font-size: 13px; color: var(--text-2); }
 .list-row__title { font-size: 15px; font-weight: 600; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
 a.list-row__title:hover { color: var(--primary); }
+.list-row__post { font-weight: 500; color: var(--primary); }
 .list-row__meta { font-size: 13px; font-weight: 500; color: var(--primary); text-decoration: none; overflow-wrap: anywhere; }
 .list-row__aside { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
 .list-group { padding: 14px 16px 4px; font-size: 13px; font-weight: 600; color: var(--muted); border-top: 1px solid var(--line); }
 .list-group:first-child { border-top: 0; }
+.list-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; padding: 14px 16px 10px; }
+.list-head + ul > .list-row:first-child { border-top: 1px solid var(--line); }
 .side-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
 .side-row:first-child { border-top: 0; }
 .side-row__main { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; }
 .side-row__main > span { min-width: 0; overflow-wrap: anywhere; }
+a.side-row__main { color: var(--text); font-size: 14px; text-decoration: none; }
+a.side-row__main:hover { color: var(--primary); }
 .side-row > .pr, .side-row > .text-primary { flex: none; }
 @media (max-width: 720px) { .list-row__aside { margin-left: 0; justify-content: flex-start; flex-basis: 100%; } }
 
@@ -225,7 +233,8 @@ img.avatar--lg { background: linear-gradient(var(--surface), var(--surface)) pad
 .posts { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
 .post-card { display: flex; flex-direction: column; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; min-width: 0; }
 .post-card__cover { display: block; width: 100%; height: 140px; object-fit: cover; }
-.post-card__cover.cover-empty { height: 96px; }
+.post-card__cover.cover-empty { display: flex; height: 96px; }
+.post-card > a { display: block; }
 .post-card__body { padding: 16px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .post-card__body p { margin: 0; font-size: 13px; color: var(--text-2); }
 .post-card h2, .post-card h3 { font-size: 16px; overflow-wrap: anywhere; }
@@ -238,6 +247,8 @@ img.avatar--lg { background: linear-gradient(var(--surface), var(--surface)) pad
 .gallery a:hover img { transform: scale(1.03); }
 .gallery--edit label { margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .gallery--edit img { height: 100px; border-radius: 10px; cursor: default; }
+.meta-line { display: flex; flex-wrap: wrap; gap: 2px 0; }
+.meta-line > span + span::before { content: "·"; margin: 0 8px; }
 .post-text { font-size: 15px; line-height: 1.6; color: var(--text-2); max-width: 760px; white-space: pre-line; }
 
 /* ---- History ---- */

@@ -1,1 +1,1 @@
-{% if post.starts_at %}{{ post.starts_at|date:"j E Y, H:i" }}{% if post.ends_at %} — {{ post.ends_at|date:"j E Y, H:i" }}{% endif %}{% endif %}
+{% if post.starts_at %}{{ post.starts_at|date:"j E Y, H:i" }}{% if post.ends_at %}{% if post.ends_at|date:"Ymd" == post.starts_at|date:"Ymd" %}–{{ post.ends_at|date:"H:i" }}{% else %} — {{ post.ends_at|date:"j E Y, H:i" }}{% endif %}{% endif %}{% endif %}

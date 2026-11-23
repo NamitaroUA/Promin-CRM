@@ -4,16 +4,12 @@
 {% load user_tags %}
 
 {% block title %}
-{% if is_edit %}
-Редагування поста
-{% else %}
-Створення нового поста
-{% endif %}
+{% if is_edit %}Редагування посту{% else %}Новий пост{% endif %}
 {% endblock %}
 
 
 {% block content %}
-<h1>{% if is_edit %}Редагування поста {% else %}Створення нового поста {% endif %}</h1>
+<h1>{% if is_edit %}Редагування посту{% else %}Новий пост{% endif %}</h1>
 <form method="POST" enctype="multipart/form-data" class="form-stack"> {% csrf_token %}
     {{ form.non_field_errors }}
     <div class="split">
@@ -27,6 +23,7 @@
             </div>
         </div>
         <div class="split__side card form-stack">
+            <h2>Зображення</h2>
             {% if form.instance.cover %}
             <p><img src="{{ form.instance.cover.url }}" alt="Поточна обкладинка" class="form-cover"></p>
             {{ form.remove_cover.as_field_group }}
@@ -50,8 +47,8 @@
         </div>
     </div>
     <div class="actions actions--end">
-        <a href="{% url 'users:posts' %}" class="btn btn--secondary">Повернутися назад</a>
-        <button type="submit" class="btn btn--primary">Зберегти</button>
+        <a href="{% if is_edit %}{% url 'users:post_detail' pk=form.instance.pk %}{% else %}{% url 'users:posts' %}{% endif %}" class="btn btn--secondary">Скасувати</a>
+        <button type="submit" class="btn btn--primary">{% if is_edit %}Зберегти{% else %}Опублікувати{% endif %}</button>
     </div>
 </form>
 <script type="module" src="{% static 'js/certificate_compress.js' %}"></script>

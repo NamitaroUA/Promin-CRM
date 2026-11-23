@@ -127,12 +127,7 @@ class AttendanceForm(forms.ModelForm):
         label="Опис ролі",
         required=False,
         max_length=500,
-        widget=forms.Textarea(
-            attrs={
-                "rows": 3,
-                "placeholder": "Наприклад: виграв перше місце як капітан команди",
-            }
-        ),
+        widget=forms.Textarea(attrs={"rows": 3}),
     )
     certificate = forms.FileField(
         required=False,

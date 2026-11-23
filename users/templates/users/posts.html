@@ -1,6 +1,5 @@
 {% extends "users/base.html" %}
 
-{% load static %}
 {% load user_tags %}
 
 {% block title %}
@@ -8,26 +7,22 @@
 {% endblock %}
 
 {% block content %}
-{% if user|is_editor %}
-<div class="actions">
-    <a href="{% url 'users:post_new' %}" class="btn btn--primary">Створити новий пост</a>
+<div class="page-head">
+    <div>
+        <h1>Стрічка</h1>
+    </div>
+    {% if user|is_editor %}
+    <a href="{% url 'users:post_new' %}" class="btn btn--primary">+ Створити пост</a>
+    {% endif %}
 </div>
-{% endif %}
 
+{% if posts_list %}
 <div class="posts">
     {% for post in posts_list %}
-    <article class="post-card">
-        {% if post.cover %}
-        <img src="{{ post.cover.url }}" alt="">
-        {% endif %}
-        <div class="post-card__body">
-            <div class="post-card__meta"><span class="chip">{{ post.get_post_type_display }}</span>{% if post.starts_at %} {% include "users/includes/event_dates.html" %}{% endif %}</div>
-            <h2><a href="{% url 'users:post_detail' pk=post.pk %}">{{ post.title }}</a></h2>
-            <p>{{ post.description|truncatewords:30 }}</p>
-        </div>
-    </article>
+    {% include "users/includes/post_card.html" with excerpt=True %}
     {% endfor %}
 </div>
-
-<p><a href="{% url 'users:home' %}">Повернутися назад</a></p>
+{% else %}
+<p class="card empty">Постів поки немає.</p>
+{% endif %}
 {% endblock %}

@@ -12,7 +12,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.http import Http404
 from django.db import IntegrityError, transaction
-from django.db.models import Case, IntegerField, Q, Value, When
+from django.db.models import Case, Count, IntegerField, Q, Sum, Value, When
 from django.db.models.functions import Coalesce
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.urls import reverse
@@ -30,10 +30,13 @@ SUPPORT_EMAIL = "bogdankodinets@gmail.com"
 @login_required
 def home(request):
     user = request.user
+    semester = current_semester()
+    my_pending = PostAttendance.objects.filter(user=user, status="pending")
     context = {
         "reputation": reputation_summary(user),
-        "semester": current_semester(),
-        "my_pending_count": PostAttendance.objects.filter(user=user, status="pending").count(),
+        "semester": semester,
+        "my_pending_count": my_pending.count(),
+        "my_pending_latest": my_pending.select_related("post").order_by("-created_at", "-id").first(),
         "last_achievements": list(
             PostAttendance.objects.filter(user=user, status="approved")
             .select_related("post")
@@ -52,10 +55,16 @@ def home(request):
             .prefetch_related("attachments")
             .order_by("created_at", "id")[:HOME_PENDING]
         )
-        context["upcoming_posts"] = list(
-            Post.objects.filter(author=user, starts_at__gte=timezone.now())
-            .order_by("starts_at", "id")[:HOME_POSTS]
-        )
+        my_posts = Post.objects.filter(author=user)
+        upcoming = my_posts.filter(starts_at__gte=timezone.now())
+        context["upcoming_posts"] = list(upcoming.order_by("starts_at", "id")[:HOME_POSTS])
+        context["my_posts_count"] = my_posts.count()
+        context["my_upcoming_count"] = upcoming.count()
+        issued = achievements.scope_queryset(user, "reviews").filter(
+            status="approved", approved_at__gte=semester.start, approved_at__lt=semester.end
+        ).aggregate(total=Coalesce(Sum("reputation"), 0), count=Count("id"))
+        context["issued_pr"] = issued["total"]
+        context["issued_count"] = issued["count"]
     return render(request, "users/home.html", context)
 
 

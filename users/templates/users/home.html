@@ -7,102 +7,112 @@
 {% endblock %}
 
 {% block content %}
-<div>
-    <h1>Вітаю, {{ user.first_name }}!</h1>
-    <p class="muted">{% now "j E Y" %}, {{ semester.label }}</p>
-</div>
-
-{% if show_student_block %}
-<div class="split">
-    <div class="split__main section">
-        <h2>Репутація</h2>
-        <div class="stats">
-            <div class="stat">
-                <p class="stat__label">PR за {{ reputation.semester_label }}:</p>
-                <p class="stat__value">{{ reputation.semester }}</p>
-            </div>
-            <div class="stat">
-                <p class="stat__label">PR за весь час:</p>
-                <p class="stat__value">{{ reputation.total }}</p>
-            </div>
-        </div>
+<div class="page-head">
+    <div>
+        <h1>Вітаю, {{ user.first_name|default:user.username }}!</h1>
+        <p class="muted">{% now "l, j E" %} · {{ semester.label }}</p>
     </div>
-    <div class="split__side card">
-        <h2><a href="{% url 'users:achievements' %}?status=pending&amp;view=mine">Мої заявки на розгляді: {{ my_pending_count }}</a></h2>
-    </div>
+    {% if is_reviewer and user|is_editor %}
+    <a href="{% url 'users:post_new' %}" class="btn btn--primary">+ Створити пост</a>
+    {% endif %}
 </div>
-{% endif %}
 
 {% if is_reviewer %}
-<div class="section">
-    <div class="section__head">
-        <h2>Потребують рішення ({{ nav_pending_count }})</h2>
-        {% if user|is_editor %}
-        <a href="{% url 'users:post_new' %}" class="btn btn--primary">Створити пост</a>
-        {% endif %}
+<div class="stats">
+    <a href="{% url 'users:achievements' %}?status=pending" class="stat stat--warning">
+        <p class="stat__label">Заявки на розгляді</p>
+        <p class="stat__value">{{ nav_pending_count }}</p>
+        <p class="stat__sub">{% if user|is_root_editor %}Під усіма постами{% else %}Під вашими постами{% endif %}</p>
+    </a>
+    <div class="stat">
+        <p class="stat__label">Ваші пости</p>
+        <p class="stat__value">{{ my_posts_count }}</p>
+        <p class="stat__sub">Заходів попереду: {{ my_upcoming_count }}</p>
     </div>
-    <ul class="list">
+    <div class="stat stat--primary">
+        <p class="stat__label">PR видано цього семестру</p>
+        <p class="stat__value">{{ issued_pr }}</p>
+        <p class="stat__sub">Підтверджених заявок: {{ issued_count }}</p>
+    </div>
+</div>
+
+<section class="card list">
+    <div class="list-head">
+        <h2>Потребують рішення ({{ nav_pending_count }})</h2>
+        {% if nav_pending_count %}<a href="{% url 'users:achievements' %}?status=pending" class="more-link">Усі в «Досягненнях» →</a>{% endif %}
+    </div>
+    <ul>
         {% for att in pending_items %}
         {% include "users/includes/attendance_review_item.html" with show_post=True %}
         {% empty %}
         <li class="empty">Заявок на розгляді немає.</li>
         {% endfor %}
     </ul>
-    <p><a href="{% url 'users:achievements' %}?status=pending">Усі заявки на розгляді</a></p>
-</div>
+</section>
 
-<div class="section">
+<section class="section">
     <h2>Мої найближчі заходи</h2>
+    {% if upcoming_posts %}
     <div class="posts">
         {% for post in upcoming_posts %}
-        <article class="post-card">
-            <div class="post-card__body">
-                <div class="post-card__meta"><span class="chip">{{ post.get_post_type_display }}</span> {% include "users/includes/event_dates.html" %}</div>
-                <h3><a href="{% url 'users:post_detail' pk=post.pk %}">{{ post.title }}</a></h3>
-            </div>
-        </article>
-        {% empty %}
-        <p class="empty">Найближчих заходів немає.</p>
+        {% include "users/includes/post_card.html" %}
         {% endfor %}
     </div>
+    {% else %}
+    <p class="card empty">Найближчих заходів немає.</p>
+    {% endif %}
+</section>
+{% endif %}
+
+{% if show_student_block %}
+<div class="split">
+    <section class="split__main card pr-summary">
+        <div class="stat--primary">
+            <p class="stat__label">PR за {{ reputation.semester_label }}</p>
+            <p class="stat__value">{{ reputation.semester }}</p>
+        </div>
+        <div>
+            <p class="stat__label">PR за весь час</p>
+            <p class="stat__value">{{ reputation.total }}</p>
+        </div>
+        <a href="{% url 'users:help' %}#pr" class="pr-summary__link">Як отримати PR?</a>
+    </section>
+    <a href="{% url 'users:achievements' %}?status=pending&amp;view=mine" class="split__side card stat stat--warning">
+        <p class="stat__label">Мої заявки на розгляді</p>
+        <p class="stat__value">{{ my_pending_count }}</p>
+        {% if my_pending_latest %}<p class="stat__sub">{{ my_pending_latest.post.title }}</p>{% endif %}
+    </a>
 </div>
 {% endif %}
 
 <div class="split">
-    <div class="split__main section">
-        <h2>Нові пости</h2>
+    <section class="split__main section">
+        <div class="section__head">
+            <h2>Нові пости</h2>
+            {% if new_posts %}<a href="{% url 'users:posts' %}" class="more-link">Уся стрічка →</a>{% endif %}
+        </div>
+        {% if new_posts %}
         <div class="posts">
             {% for post in new_posts %}
-            <article class="post-card">
-                {% if post.cover %}
-                <img src="{{ post.cover.url }}" alt="">
-                {% endif %}
-                <div class="post-card__body">
-                    <div class="post-card__meta"><span class="chip">{{ post.get_post_type_display }}</span>{% if post.starts_at %} {% include "users/includes/event_dates.html" %}{% endif %}</div>
-                    <h3><a href="{% url 'users:post_detail' pk=post.pk %}">{{ post.title }}</a></h3>
-                </div>
-            </article>
-            {% empty %}
-            <p class="empty">Постів поки немає.</p>
+            {% include "users/includes/post_card.html" with excerpt=True %}
             {% endfor %}
         </div>
-    </div>
+        {% else %}
+        <p class="card empty">Постів поки немає.</p>
+        {% endif %}
+    </section>
     {% if show_student_block %}
-    <div class="split__side card">
-        <h2>Останні досягнення</h2>
+    <section class="split__side card card--tight">
+        <h2 class="card__head">Останні досягнення</h2>
         <ul>
             {% for att in last_achievements %}
-            <li class="side-row"><a href="{% url 'users:attendance_detail' att.pk %}">{{ att.post.title }}</a> <span class="pr">{{ att.reputation|default:0 }} PR</span></li>
+            <li class="side-row"><a href="{% url 'users:attendance_detail' att.pk %}" class="side-row__main"><span>{{ att.post.title }}</span></a><span class="pr">{{ att.reputation|default:0 }} PR</span></li>
             {% empty %}
             <li class="empty">Підтверджених досягнень поки немає.</li>
             {% endfor %}
         </ul>
-        <p><a href="{% url 'users:achievements' %}?status=approved&amp;view=mine">Усі досягнення</a></p>
-    </div>
+        {% if last_achievements %}<p><a href="{% url 'users:achievements' %}?status=approved&amp;view=mine" class="more-link">Усі досягнення →</a></p>{% endif %}
+    </section>
     {% endif %}
 </div>
-
-<nav class="home-links">
-    <a href="{% url 'password_change' %}">Змінити пароль</a>
-</nav>
 {% endblock %}

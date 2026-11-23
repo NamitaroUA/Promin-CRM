@@ -7,21 +7,28 @@
 {% endblock %}
 
 {% block content %}
-<h1>Редагування заявки</h1>
-<p>Пост: <a href="{% url 'users:post_detail' pk=attendance.post.pk %}">{{ attendance.post.title }}</a></p>
+<div class="page-head">
+    <div>
+        <h1>Редагування заявки</h1>
+        <a href="{% url 'users:post_detail' pk=attendance.post.pk %}" class="list-row__meta">{{ attendance.post.title }}</a>
+    </div>
+</div>
 
-<div class="card form-stack">
+<div class="card form-stack dialog">
     {% for attachment in attendance.attachments.all %}
-    <p>Поточний сертифікат:</p>
-    {% include "users/includes/certificate.html" %}
-    <p>Оберіть новий файл, щоб замінити його.</p>
+    <div class="side-row__main">
+        {% include "users/includes/certificate.html" %}
+        <p class="muted">Поточний сертифікат. Оберіть новий файл, щоб замінити його.</p>
+    </div>
     {% endfor %}
 
     <form method="post" enctype="multipart/form-data" class="form-stack">
         {% csrf_token %}
-        {{ form.as_p }}
+        {{ form.non_field_errors }}
+        {{ form.description.as_field_group }}
+        <div class="dropzone">{{ form.certificate.as_field_group }}</div>
         <div class="actions actions--end">
-            <a href="{% url 'users:post_detail' pk=attendance.post.pk %}" class="btn btn--secondary">Повернутися до посту</a>
+            <a href="{% url 'users:post_detail' pk=attendance.post.pk %}" class="btn btn--secondary">Скасувати</a>
             <button type="submit" class="btn btn--primary">Зберегти</button>
         </div>
     </form>

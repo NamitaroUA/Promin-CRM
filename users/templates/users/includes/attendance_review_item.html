@@ -1,34 +1,28 @@
+{% with back=next|default:request.get_full_path|urlencode:'' %}
 <li class="list-row">
     {% include "users/includes/avatar.html" with person=att.user %}
     <div class="list-row__body">
-        <a href="{% url 'users:attendance_detail' att.pk %}" class="list-row__title">{{ att.user.last_name }} {{ att.user.first_name }}</a>
-        {% if show_post %}<a href="{% url 'users:attendance_detail' att.pk %}" class="list-row__meta">{{ att.post.title }}</a>{% endif %}
+        <a href="{% url 'users:attendance_detail' att.pk %}" class="list-row__title">{{ att.user.last_name }} {{ att.user.first_name }}{% if show_post %}<span class="list-row__post"> · {{ att.post.title }}</span>{% endif %}</a>
         <p>{{ att.description }}</p>
-        {% if att.review_comment %}<p>Причина відхилення: {{ att.review_comment }}</p>{% endif %}
-        <span class="muted">{{ att.created_at }}</span>
+        {% if att.review_comment %}<p class="text-danger">Причина відхилення: {{ att.review_comment }}</p>{% endif %}
+        <span class="muted small">{{ att.created_at|date:"j E Y, H:i" }}</span>
     </div>
     {% for attachment in att.attachments.all %}
     {% include "users/includes/certificate.html" %}
     {% endfor %}
-    <div class="actions">
-        <span class="chip chip--{{ att.status }}">{{ att.get_status_display }}</span>{% if att.status == "approved" and att.reputation is not None %}<span class="pr">{{ att.reputation }} PR</span>{% endif %}
+    <div class="list-row__aside">
+        {% if att.status != "pending" %}<span class="chip chip--{{ att.status }}">{{ att.get_status_display }}</span>{% endif %}{% if att.status == "approved" and att.reputation is not None %}<span class="pr">{{ att.reputation }} PR</span>{% endif %}
         {% if att.user_id != request.user.id %}
         {% if att.status == "approved" %}
-        <a href="{% url 'users:attendance_change_reputation' att.pk %}?next={{ next|default:request.get_full_path|urlencode:'' }}" class="btn btn--secondary">Змінити</a>
-        <a href="{% url 'users:attendance_reject' att.pk %}?next={{ next|default:request.get_full_path|urlencode:'' }}" class="btn btn--secondary">Відхилити</a>
+        <a href="{% url 'users:attendance_change_reputation' att.pk %}?next={{ back }}" class="btn btn--secondary btn--sm">Змінити</a>
+        <a href="{% url 'users:attendance_reject' att.pk %}?next={{ back }}" class="btn btn--danger-outline btn--sm">Відхилити</a>
+        {% elif att.status == "pending" %}
+        <a href="{% url 'users:attendance_approve' att.pk %}?next={{ back }}" class="btn btn--primary btn--sm">Підтвердити…</a>
+        <a href="{% url 'users:attendance_reject' att.pk %}?next={{ back }}" class="btn btn--secondary btn--sm">Відхилити</a>
         {% else %}
-        <a href="{% url 'users:attendance_approve' att.pk %}?next={{ next|default:request.get_full_path|urlencode:'' }}" class="btn btn--primary">Підтвердити…</a>
+        <a href="{% url 'users:attendance_approve' att.pk %}?next={{ back }}" class="btn btn--secondary btn--sm">Підтвердити…</a>
         {% endif %}
         {% endif %}
     </div>
-    {% if att.user_id != request.user.id and att.status == "pending" %}
-    <div class="list-row__extra">
-        <form method="post" action="{% url 'users:attendance_reject' att.pk %}">
-            {% csrf_token %}
-            {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-            <textarea name="reason" maxlength="500" rows="2"></textarea>
-            <button type="submit" class="btn btn--danger">Відхилити</button>
-        </form>
-    </div>
-    {% endif %}
 </li>
+{% endwith %}

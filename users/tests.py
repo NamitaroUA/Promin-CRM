@@ -474,7 +474,7 @@ class AttendanceViewTests(TestCase):
     def test_detail_for_student_shows_form_and_script(self):
         self.client.force_login(self.student)
         response = self.client.get(self.detail_url())
-        self.assertContains(response, "Я брав участь")
+        self.assertContains(response, "Брали участь у цьому заході?")
         self.assertContains(response, "Надіслати заявку")
         self.assertContains(response, static("js/certificate_compress.js"))
         self.assertNotContains(response, "Заявки на участь")
@@ -865,9 +865,9 @@ class ReputationSumTests(TestCase):
         self.add(reputation=10, approved_at=timezone.now())
         self.client.force_login(self.user)
         html = self.client.get(reverse("users:home")).content.decode()
-        self.assertIn("PR за весь час:", html)
+        self.assertIn("PR за весь час", html)
         self.assertIn('<p class="stat__value">10</p>', html)
-        self.assertIn(f"PR за {current_semester().label}:", html)
+        self.assertIn(f"PR за {current_semester().label}", html)
         html = self.client.get(reverse("users:profile", args=[self.user.pk])).content.decode()
         self.assertIn('<p class="stat__value">10</p><p class="stat__label">PR за весь час</p>', html)
         self.assertIn(f'<p class="stat__value">10</p><p class="stat__label">PR, {current_semester().label}</p>', html)
@@ -1515,7 +1515,8 @@ class AchievementsPageTests(TestCase):
         att = _att(self.users["student"], self.p1)
         self.login("author")
         page = self.client.get(self.url)
-        self.assertContains(page, f'name="next" value="{self.url}"')
+        reject = reverse("users:attendance_reject", kwargs={"pk": att.pk})
+        self.assertContains(page, f'{reject}?next=%2Fdashboard%2Fachievements%2F"')
         response = self.client.post(
             reverse("users:attendance_approve", kwargs={"pk": att.pk}),
             {"next": self.url, "reputation": "5"},
@@ -2131,11 +2132,13 @@ class HomeTests(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, "Вітаю, Ігор!")
         self.assertContains(response, current_semester().label)
-        self.assertContains(response, f"PR за {current_semester().label}:")
+        self.assertContains(response, f"PR за {current_semester().label}")
         self.assertContains(response, '<p class="stat__value">10</p>', html=True)
-        self.assertContains(response, "PR за весь час:")
+        self.assertContains(response, "PR за весь час")
         self.assertContains(response, '<p class="stat__value">15</p>', html=True)
-        self.assertContains(response, "Мої заявки на розгляді: 1")
+        self.assertContains(response, "Мої заявки на розгляді")
+        self.assertContains(response, '<p class="stat__value">1</p>', html=True)
+        self.assertContains(response, '<p class="stat__sub">Ще</p>', html=True)
         self.assertEqual(
             [a.post.title for a in response.context["last_achievements"]], ["Мій пост", "Чужий пост"]
         )
@@ -2148,7 +2151,7 @@ class HomeTests(TestCase):
         self.login("author")
         response = self.client.get(self.url)
         self.assertNotContains(response, "Останні досягнення")
-        self.assertNotContains(response, "Репутація")
+        self.assertNotContains(response, "Як отримати PR?")
         self.assertContains(response, "Потребують рішення (1)")
 
     def test_reviewer_with_own_request_sees_student_block(self):
@@ -2156,7 +2159,7 @@ class HomeTests(TestCase):
         self.login("author")
         response = self.client.get(self.url)
         self.assertContains(response, "Останні досягнення")
-        self.assertContains(response, "Репутація")
+        self.assertContains(response, "Як отримати PR?")
 
     def test_student_without_requests_sees_student_block(self):
         self.login("student")
