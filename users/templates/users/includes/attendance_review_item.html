@@ -13,6 +13,7 @@
     <div class="list-row__aside">
         {% if att.status != "pending" %}<span class="chip chip--{{ att.status }}">{{ att.get_status_display }}</span>{% endif %}{% if att.status == "approved" and att.reputation is not None %}<span class="pr">{{ att.reputation }} PR</span>{% endif %}
         {% if att.user_id != request.user.id %}
+        <span class="actions list-row__buttons">
         {% if att.status == "approved" %}
         <a href="{% url 'users:attendance_change_reputation' att.pk %}?next={{ back }}" class="btn btn--secondary btn--sm">Змінити</a>
         <a href="{% url 'users:attendance_reject' att.pk %}?next={{ back }}" class="btn btn--danger-outline btn--sm">Відхилити</a>
@@ -22,6 +23,7 @@
         {% else %}
         <a href="{% url 'users:attendance_approve' att.pk %}?next={{ back }}" class="btn btn--secondary btn--sm">Підтвердити…</a>
         {% endif %}
+        </span>
         {% endif %}
     </div>
 </li>

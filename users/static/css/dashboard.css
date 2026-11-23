@@ -214,7 +214,11 @@ a.list-row__title:hover { color: var(--primary); }
 a.side-row__main { color: var(--text); font-size: 14px; text-decoration: none; }
 a.side-row__main:hover { color: var(--primary); }
 .side-row > .pr, .side-row > .text-primary { flex: none; }
-@media (max-width: 720px) { .list-row__aside { margin-left: 0; justify-content: flex-start; flex-basis: 100%; } }
+@media (max-width: 720px) {
+  .list-row__aside { margin-left: 0; justify-content: flex-start; flex-basis: 100%; }
+  .list-row__buttons { flex-basis: 100%; flex-wrap: nowrap; }
+  .list-row__buttons .btn { flex: 1 1 0; }
+}
 
 /* ---- Avatar, thumbnails ---- */
 .avatar {
@@ -249,6 +253,7 @@ img.avatar--lg { background: linear-gradient(var(--surface), var(--surface)) pad
 .post-card__body { padding: 16px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .post-card__body p { margin: 0; font-size: 13px; color: var(--text-2); }
 .post-card h2, .post-card h3 { font-size: 16px; overflow-wrap: anywhere; }
+.post-card h3, .post-card__body p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .post-card a:not(.chip) { color: var(--text); text-decoration: none; }
 .post-card a:not(.chip):hover { color: var(--primary); }
 .post-card__meta { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: 12px; font-weight: 500; color: var(--muted); }
@@ -259,7 +264,7 @@ img.avatar--lg { background: linear-gradient(var(--surface), var(--surface)) pad
 .gallery--edit label { margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .gallery--edit img { height: 100px; border-radius: 10px; cursor: default; }
 .meta-line { display: flex; flex-wrap: wrap; gap: 2px 0; }
-.meta-line > span + span::before { content: "·"; margin: 0 8px; }
+.meta-line > span:not(:last-child)::after { content: "·"; margin: 0 8px; }
 .post-text { font-size: 15px; line-height: 1.6; color: var(--text-2); max-width: 760px; white-space: pre-line; }
 
 /* ---- History ---- */
