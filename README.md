@@ -8,7 +8,7 @@ A web application for the IT club of the Boiarka Professional College of NULES o
 - **students** find events and report that they took part;
 - **teachers** confirm the students' participation.
 
-The interface is meant to be simple and clear for every generation. The site is optimised for phones first, with good desktop support. Gamification (rating, leaderboard) and an events calendar are planned.
+The interface is meant to be simple and clear for every generation. The site is optimised for phones first, with good desktop support. A leaderboard and an events calendar are planned.
 
 > **This is an internal college system.** The project is not intended to be run or deployed by third parties. A single instance runs, managed by the author. Accounts are created by an administrator; there is no public sign-up.
 
@@ -19,9 +19,22 @@ The interface is meant to be simple and clear for every generation. The site is 
 - Log in, log out and password change (standard Django authentication).
 
 ### User dashboard (`/dashboard/`)
-- Dashboard home: greeting, rating, role and status.
-- User profiles.
-- **Post feed.** Users in the **Editor** group create and edit posts. Only the author of a post can edit it.
+- **Home overview:** greeting, current semester, PR for the semester and all time, latest approved achievements, new posts; for reviewers also requests awaiting a decision and upcoming events.
+- **Dashboard menu** on every page (Home, Feed, Achievements with a badge of pending requests, Help, Profile).
+- **Profiles:** avatar (compressed in the browser) and an "about" text, editable by the owner. The phone number is visible only to the owner and teachers; other users see only approved achievements.
+- **Post feed.** Users in the **Editor** group create and edit posts. Only the author of a post can edit it. A post can have event start and end dates, a cover image and up to 10 gallery images, compressed in the browser to ≤ 100 KB.
+- **Help page:** FAQ edited in the admin, tabs per role, search, an explanation of PR and a contact email.
+
+### Reputation (PR)
+- The reviewer chooses the PR when approving a request: 0, 5, 10, 15 or 20, with an optional comment.
+- The decision can be changed later, and an approved request can be rejected later (a reason is required).
+- Every decision is stored in a full decision history shown on the request page.
+- PR is counted per semester and for all time. The academic year has two semesters: 1 August – 31 December and 1 January – 31 July; PR counts in the semester of approval.
+
+### Achievements pages
+- Students see their own requests with status tabs, filters and a PR summary.
+- Reviewers see requests with status tabs and filters (by student, post and so on) and a list of students.
+- Each request has its own page with the certificate, post, decision form and history.
 
 ### Event participation requests
 - **Submitting a request.**
@@ -29,7 +42,7 @@ The interface is meant to be simple and clear for every generation. The site is 
   - While the request is pending, it can be edited or withdrawn.
   - A rejected request can be corrected and resubmitted.
 - **Review.**
-  - The post's author sees the requests on the post page and on a separate "Requests to confirm" page (Заявки на підтвердження). They can approve a request or reject it, optionally giving a reason.
+  - The post's author sees the requests on the post page and on the achievements page. They can approve a request (choosing the PR) or reject it, optionally giving a reason.
   - The **Root Editor** role (a Django group) can review requests under any post.
   - Nobody can review their own request.
 - **Certificates.** JPG, PNG and PDF. They are compressed **in the browser** to ≤ 100 KB, because Supabase storage is limited and the server on Vercel must not do heavy processing.
@@ -87,6 +100,7 @@ The author wrote the base of the project by hand, without AI: the project struct
 **Developed with the help of AI:** everything that comes after commit `a29e0bf` in the git history (merged from the `feature/attendance-requests` branch):
 
 - the participation request feature: statuses, resubmission, rejection reason, the Root Editor role, the "Requests to confirm" page, the admin;
+- feature #2, reputation (branch `feature/reputation`), built the same way: PR and decision history, achievements pages, profiles, event posts with images, help page, home overview and dashboard menu; the mock-ups were made by Claude on a Claude design canvas and approved by the author;
 - in-browser certificate compression, server-side file validation and removal of files from storage;
 - the automated tests (`users/tests.py`);
 - minimal dashboard styles (`users/static/css/dashboard.css`), temporary until the design is developed;
