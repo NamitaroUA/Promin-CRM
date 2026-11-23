@@ -1,0 +1,52 @@
+{% extends "users/base.html" %}
+
+{% block title %}
+Досягнення
+{% endblock %}
+
+{% block content %}
+<h1>Досягнення</h1>
+{% if is_reviewer %}
+<p><a href="{% url 'users:achievements' %}">Заявки студентів</a></p>
+{% endif %}
+
+<div class="stats">
+    <div class="stat"><strong>{{ reputation.semester }}</strong> PR, {{ reputation.semester_label }}</div>
+    <div class="stat"><strong>{{ reputation.total }}</strong> PR за весь час</div>
+    <div class="stat"><strong>{{ approved_count }}</strong> підтверджено</div>
+    <div class="stat"><strong>{{ pending_count }}</strong> на розгляді</div>
+</div>
+
+{% include "users/includes/achievements_tabs.html" %}
+
+<form method="get">
+    {% for name, value in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    {% include "users/includes/achievements_period.html" %}
+    <button type="submit">Застосувати</button>
+</form>
+
+{% for semester, rows, total in groups %}
+<section>
+    <h2>{{ semester.label }} · {{ total }} PR</h2>
+    <ul>
+        {% for att in rows %}
+        <li>
+            {% for attachment in att.attachments.all %}
+            {% include "users/includes/certificate.html" %}
+            {% endfor %}
+            <a href="{% url 'users:attendance_detail' att.pk %}">{{ att.post.title }}</a>
+            — {{ att.post.get_post_type_display }}{% if att.post.starts_at %}, {{ att.post.starts_at|date:"d.m.Y" }}{% if att.post.ends_at %}–{{ att.post.ends_at|date:"d.m.Y" }}{% endif %}{% endif %}
+            <p>{{ att.description }}</p>
+            <span class="status status--{{ att.status }}">{{ att.get_status_display }}</span>
+            {% if att.status == "rejected" and att.review_comment %}<p>Причина відхилення: {{ att.review_comment }}</p>{% endif %}
+            <span class="badge">{% if att.status == "approved" and att.reputation is not None %}{{ att.reputation }} PR{% else %}—{% endif %}</span>
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+{% empty %}
+<p>Заявок немає.</p>
+{% endfor %}
+
+<a href="{% url 'users:home' %}">Повернутися назад</a>
+{% endblock %}

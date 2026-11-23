@@ -1,5 +1,5 @@
 <li>
-    <a href="{% url 'users:profile' pk=att.user.pk %}">{{ att.user.last_name }} {{ att.user.first_name }}</a>
+    <a href="{% url 'users:attendance_detail' att.pk %}">{{ att.user.last_name }} {{ att.user.first_name }}</a>{% if show_post %}, <a href="{% url 'users:attendance_detail' att.pk %}">{{ att.post.title }}</a>{% endif %}
     — <span class="status status--{{ att.status }}">{{ att.get_status_display }}</span>{% if att.status == "approved" and att.reputation is not None %} <span class="badge">{{ att.reputation }} PR</span>{% endif %}, {{ att.created_at }}
     <p>{{ att.description }}</p>
     {% if att.review_comment %}
@@ -20,7 +20,7 @@
     <form method="post" action="{% url 'users:attendance_reject' att.pk %}">
         {% csrf_token %}
         {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-        <textarea name="reason" maxlength="500" rows="2" placeholder="Причина відхилення (необов'язково)"></textarea>
+        <textarea name="reason" maxlength="500" rows="2"></textarea>
         <button type="submit" class="button--danger">Відхилити</button>
     </form>
     {% endif %}

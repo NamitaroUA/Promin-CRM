@@ -18,7 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from users.admin import AttachmentAdminForm
-from users import decisions
+from users import achievements, decisions
 from users.forms import AttendanceForm
 from users.utils import can_review_post, is_root_editor
 from users.models import Attachment, AttendanceEvent, Post, PostAttendance, PostImage
@@ -498,157 +498,6 @@ class AttendanceViewTests(TestCase):
         self.assertContains(response, "Заявки на участь (1)")
         self.assertNotContains(response, "Підтвердити")
 
-
-@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
-class ReviewsPageTests(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        User = get_user_model()
-        cls.author = User.objects.create_user(
-            username="author", password="x", first_name="Анна", last_name="Автор"
-        )
-        cls.author.groups.add(Group.objects.get(name="Editor"))
-        cls.other = User.objects.create_user(
-            username="other", password="x", first_name="Олег", last_name="Інший"
-        )
-        cls.other.groups.add(Group.objects.get(name="Editor"))
-        cls.student = User.objects.create_user(
-            username="student", password="x", first_name="Ігор", last_name="Студент"
-        )
-        cls.root = User.objects.create_user(
-            username="root", password="x", first_name="Марія", last_name="Рут"
-        )
-        cls.root.groups.add(Group.objects.get(name="Root Editor"))
-        cls.url = reverse("users:reviews")
-
-    def make_users(self, n):
-        User = get_user_model()
-        return [User.objects.create_user(username=f"s{i}_{n}", password="x") for i in range(n)]
-
-    def att(self, user, post, status="pending", **kw):
-        return PostAttendance.objects.create(user=user, post=post, status=status, **kw)
-
-    def test_anonymous_redirected_to_login(self):
-        response = self.client.get(self.url)
-        self.assertRedirects(
-            response, f"{reverse('login')}?next={self.url}", fetch_redirect_response=False
-        )
-
-    def test_author_sees_all_own_posts_and_only_pending(self):
-        p1 = Post.objects.create(title="Пост із заявкою", author=self.author)
-        p2 = Post.objects.create(title="Пост без заявок", author=self.author)
-        p3 = Post.objects.create(title="Чужий пост", author=self.other)
-        s1, s2, s3, s4 = self.make_users(4)
-        self.att(s1, p1, description="Очікує-опис")
-        self.att(s2, p1, status="approved", description="Підтверджено-опис")
-        self.att(s3, p1, status="rejected", description="Відхилено-опис")
-        self.att(s4, p3, description="Чужа-заявка")
-        self.client.force_login(self.author)
-        response = self.client.get(self.url)
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Пост із заявкою")
-        self.assertContains(response, "Пост без заявок")
-        self.assertContains(response, "Немає заявок, що очікують розгляду.")
-        self.assertContains(response, "Очікує-опис")
-        self.assertNotContains(response, "Підтверджено-опис")
-        self.assertNotContains(response, "Відхилено-опис")
-        self.assertNotContains(response, "Чужий пост")
-        self.assertNotContains(response, "Чужа-заявка")
-        self.assertContains(response, "Очікують розгляду: 1")
-        self.assertNotContains(response, "Root Editor")
-        # Posts with pending requests come first
-        self.assertEqual([p.pk for p in response.context["posts"]], [p1.pk, p2.pk])
-
-    def test_root_sees_pending_under_any_post(self):
-        p1 = Post.objects.create(title="Пост А", author=self.author)
-        p2 = Post.objects.create(title="Пост Б без заявок", author=self.other)
-        p3 = Post.objects.create(title="Пост В", author=self.other)
-        s1, s2 = self.make_users(2)
-        self.att(s1, p1, description="Заявка-А")
-        self.att(s2, p3, description="Заявка-В")
-        self.att(s1, p2, status="approved")
-        self.client.force_login(self.root)
-        response = self.client.get(self.url)
-        self.assertContains(response, "Ви бачите заявки під усіма постами (Root Editor).")
-        self.assertContains(response, "Заявка-А")
-        self.assertContains(response, "Заявка-В")
-        self.assertContains(response, "Пост А")
-        self.assertContains(response, "Пост В")
-        self.assertNotContains(response, "Пост Б без заявок")
-        self.assertContains(response, "Автор:")
-        self.assertContains(response, "Очікують розгляду: 2")
-
-    def test_plain_student_sees_empty_message(self):
-        self.client.force_login(self.student)
-        response = self.client.get(self.url)
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "У вас поки немає постів.")
-
-    def test_approve_with_next_redirects_back_to_reviews(self):
-        post = Post.objects.create(title="Пост", author=self.author)
-        (s1,) = self.make_users(1)
-        att = self.att(s1, post)
-        self.client.force_login(self.author)
-        page = self.client.get(self.url)
-        self.assertContains(page, f'name="next" value="{self.url}"')
-        response = self.client.post(
-            reverse("users:attendance_approve", kwargs={"pk": att.pk}),
-            {"next": self.url, "reputation": "0"},
-        )
-        self.assertRedirects(response, self.url)
-        att.refresh_from_db()
-        self.assertEqual(att.status, "approved")
-        self.assertContains(self.client.get(self.url), "Очікують розгляду: 0")
-
-    def test_root_own_request_has_no_buttons(self):
-        post = Post.objects.create(title="Чужий пост", author=self.author)
-        self.att(self.root, post, description="Моя-заявка")
-        self.client.force_login(self.root)
-        response = self.client.get(self.url)
-        self.assertContains(response, "Моя-заявка")
-        self.assertNotContains(response, "Підтвердити</button>")
-        self.assertNotContains(response, "Відхилити</button>")
-
-    def test_home_link_and_count(self):
-        p1 = Post.objects.create(title="Мій", author=self.author)
-        p2 = Post.objects.create(title="Інший", author=self.other)
-        s1, s2, s3 = self.make_users(3)
-        self.att(s1, p1)
-        self.att(s2, p1)
-        self.att(s3, p2)
-        home = reverse("users:home")
-        self.client.force_login(self.author)
-        self.assertContains(self.client.get(home), "Заявки на підтвердження (2)")
-        self.client.force_login(self.root)
-        self.assertContains(self.client.get(home), "Заявки на підтвердження (3)")
-        self.client.force_login(self.student)
-        response = self.client.get(home)
-        self.assertNotContains(response, "Заявки на підтвердження")
-        self.assertNotContains(response, self.url)
-
-    def test_query_count_does_not_grow(self):
-        self.client.force_login(self.author)
-
-        def populate(n_posts, n_atts, tag):
-            users = [
-                get_user_model().objects.create_user(username=f"{tag}{i}", password="x")
-                for i in range(n_atts)
-            ]
-            posts = [Post.objects.create(title=f"{tag}{i}", author=self.author) for i in range(n_posts)]
-            for i, u in enumerate(users):
-                att = self.att(u, posts[i % n_posts])
-                Attachment.objects.create(
-                    post_attendance=att, file=SimpleUploadedFile("a.pdf", PDF_BYTES)
-                )
-
-        populate(1, 1, "a")
-        with CaptureQueriesContext(connection) as ctx:
-            self.client.get(self.url)
-        baseline = len(ctx)
-        populate(3, 6, "b")
-        with self.assertNumQueries(baseline):
-            response = self.client.get(self.url)
-        self.assertContains(response, "Очікують розгляду: 7")
 
 
 @override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
@@ -1320,3 +1169,426 @@ class DecisionTests(TestCase):
         response = self.client.get(detail)
         self.assertContains(response, "Причина відхилення: Причина X")
         self.assertContains(response, "Підтвердити…")
+
+
+def _mk_users():
+    User = get_user_model()
+    users = {}
+    for name, first, last in [
+        ("author", "Анна", "Автор"), ("other", "Олег", "Інший"),
+        ("student", "Ігор", "Студент"), ("student2", "Дарина", "Бойко"),
+        ("root", "Марія", "Рут"),
+    ]:
+        users[name] = User.objects.create_user(
+            username=name, password="x", first_name=first, last_name=last
+        )
+    users["author"].groups.add(Group.objects.get(name="Editor"))
+    users["other"].groups.add(Group.objects.get(name="Editor"))
+    users["root"].groups.add(Group.objects.get(name="Root Editor"))
+    return users
+
+
+def _att(user, post, status="pending", created=None, approved=None, **kw):
+    """Create a request with explicit dates (auto_now_add is overridden via update)."""
+    att = PostAttendance.objects.create(user=user, post=post, status=status, **kw)
+    changes = {}
+    if created:
+        changes["created_at"] = created
+    if approved:
+        changes["approved_at"] = approved
+    if changes:
+        PostAttendance.objects.filter(pk=att.pk).update(**changes)
+        att.refresh_from_db()
+    return att
+
+
+class AchievementsHelperTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+        cls.post = Post.objects.create(title="Подія", author=cls.users["author"])
+        cls.cur = current_semester()
+        cls.prev = cls.cur.previous()
+        cls.old = cls.prev.previous().previous()
+
+    def day(self, sem, days=10):
+        return sem.start + datetime.timedelta(days=days)
+
+    def make(self):
+        s = self.users["student"]
+        posts = [Post.objects.create(title=f"П{i}", author=self.users["author"]) for i in range(3)]
+        a = _att(s, posts[0], "approved", created=self.day(self.old), approved=self.day(self.cur), reputation=10)
+        b = _att(s, posts[1], "pending", created=self.day(self.prev))
+        c = _att(s, posts[2], "rejected", created=self.day(self.old))
+        return a, b, c
+
+    def ids(self, qs):
+        return {x.pk for x in qs}
+
+    def test_parse_defaults_and_invalid_values(self):
+        f = achievements.parse_filters({}, default_status="pending")
+        self.assertEqual((f["status"], f["period"]), ("pending", "all"))
+        f = achievements.parse_filters({
+            "status": "zzz", "period": "bogus", "student": "-4", "event": "x", "semester": "q",
+        })
+        self.assertEqual((f["status"], f["period"], f["student"], f["event"]), ("all", "all", None, None))
+        for params in (
+            {"period": "semester"}, {"period": "semester", "semester": "2026-3"},
+            {"period": "year", "year": "abc"}, {"period": "year", "year": "99999"},
+            {"period": "range"}, {"period": "range", "from": "bad"},
+        ):
+            self.assertEqual(achievements.parse_filters(params)["period"], "all", params)
+
+    def test_parse_valid_and_swapped_range(self):
+        f = achievements.parse_filters({"period": "semester", "semester": "2026-1", "q": "  Ан "})
+        self.assertEqual((f["period"], f["semester"], f["q"]), ("semester", Semester(2026, 1), "Ан"))
+        f = achievements.parse_filters({"period": "range", "from": "2026-2", "to": "2025-1"})
+        self.assertEqual((f["from"], f["to"]), (Semester(2025, 1), Semester(2026, 2)))
+
+    def test_effective_at_uses_approval_date(self):
+        a, b, c = self.make()
+        qs = achievements.scope_queryset(self.users["student"], "mine")
+        by_id = {x.pk: x.effective_at for x in qs}
+        self.assertEqual(by_id[a.pk], a.approved_at)
+        self.assertEqual(by_id[b.pk], b.created_at)
+
+    def test_period_filters(self):
+        a, b, c = self.make()
+        qs = achievements.scope_queryset(self.users["student"], "mine")
+
+        def run(**params):
+            f = achievements.parse_filters(params)
+            return self.ids(achievements.filter_queryset(qs, f))
+
+        self.assertEqual(run(), {a.pk, b.pk, c.pk})
+        self.assertEqual(run(period="current"), {a.pk})
+        self.assertEqual(run(period="semester", semester=self.prev.key), {b.pk})
+        self.assertEqual(run(period="semester", semester=self.old.key), {c.pk})
+        self.assertEqual(run(period="year", year=self.cur.year), {a.pk, b.pk} if self.prev.year == self.cur.year else {a.pk})
+        self.assertEqual(
+            run(period="range", **{"from": self.old.key, "to": self.prev.key}), {b.pk, c.pk}
+        )
+        self.assertEqual(run(period="range", **{"from": self.prev.key}), {a.pk, b.pk})
+        self.assertEqual(run(period="range", to=self.old.key), {c.pk})
+
+    def test_scope(self):
+        s = self.users["student"]
+        mine_post = Post.objects.create(title="Мій", author=self.users["author"])
+        other_post = Post.objects.create(title="Чужий", author=self.users["other"])
+        a = _att(s, mine_post)
+        b = _att(s, other_post)
+        c = _att(self.users["student2"], mine_post)
+        ids = lambda user, scope: self.ids(achievements.scope_queryset(user, scope))
+        self.assertEqual(ids(s, "mine"), {a.pk, b.pk})
+        self.assertEqual(ids(self.users["author"], "reviews"), {a.pk, c.pk})
+        self.assertEqual(ids(self.users["root"], "reviews"), {a.pk, b.pk, c.pk})
+
+    def test_grouping_order_and_sums(self):
+        a, b, c = self.make()
+        s = self.users["student"]
+        extra = _att(
+            s, Post.objects.create(title="Ще", author=self.users["author"]), "approved",
+            created=self.day(self.old), approved=self.day(self.cur, 20), reputation=5,
+        )
+        rejected_now = _att(
+            s, Post.objects.create(title="Ще2", author=self.users["author"]), "rejected",
+            created=self.day(self.cur, 3), reputation=None,
+        )
+        qs = achievements.scope_queryset(s, "mine")
+        items = list(achievements.listing(qs, achievements.parse_filters({})))
+        groups = achievements.group_by_semester(items)
+        self.assertEqual([g[0] for g in groups], [self.cur, self.prev, self.old])
+        self.assertEqual([g[2] for g in groups], [15, 0, 0])
+        self.assertEqual([x.pk for x in groups[0][1]], [extra.pk, a.pk, rejected_now.pk])
+
+    def test_status_counts_and_period_choices(self):
+        self.make()
+        qs = achievements.scope_queryset(self.users["student"], "mine")
+        counts = achievements.status_counts(qs)
+        self.assertEqual(
+            (counts["all"], counts["pending"], counts["approved"], counts["rejected"]), (3, 1, 1, 1)
+        )
+        opts = achievements.period_choices(qs)
+        self.assertEqual(opts["semesters"][0], self.cur)
+        self.assertEqual(opts["semesters"][-1], self.old)
+        self.assertEqual(opts["years"][0], self.cur.year)
+        self.assertEqual(opts["years"][-1], self.old.year)
+        empty = achievements.scope_queryset(self.users["other"], "mine")
+        self.assertEqual(achievements.period_choices(empty)["semesters"], [self.cur])
+
+    def test_is_reviewer(self):
+        self.assertTrue(achievements.is_reviewer(self.users["author"]))
+        self.assertTrue(achievements.is_reviewer(self.users["root"]))
+        self.assertFalse(achievements.is_reviewer(self.users["student"]))
+        # An author without the Editor group is still a reviewer
+        Post.objects.create(title="Х", author=self.users["student2"])
+        self.assertTrue(achievements.is_reviewer(self.users["student2"]))
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class AchievementsPageTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+        cls.url = reverse("users:achievements")
+        cls.cur = current_semester()
+        cls.prev = cls.cur.previous()
+        cls.p1 = Post.objects.create(title="Мій пост", author=cls.users["author"])
+        cls.p2 = Post.objects.create(title="Чужий пост", author=cls.users["other"])
+
+    def at(self, sem, days=10):
+        return sem.start + datetime.timedelta(days=days)
+
+    def login(self, name):
+        self.client.force_login(self.users[name])
+
+    def test_anonymous_redirected(self):
+        self.assertRedirects(
+            self.client.get(self.url), f"{reverse('login')}?next={self.url}",
+            fetch_redirect_response=False,
+        )
+
+    def test_student_sees_only_own_with_cards_and_groups(self):
+        s, s2 = self.users["student"], self.users["student2"]
+        _att(s, self.p1, "approved", created=self.at(self.prev), approved=self.at(self.cur), reputation=10, description="Моя-А")
+        _att(s, self.p2, "pending", created=self.at(self.prev), description="Моя-Б")
+        _att(s2, self.p1, "approved", approved=self.at(self.cur), reputation=20, description="Чужа-В")
+        self.login("student")
+        response = self.client.get(self.url)
+        self.assertTemplateUsed(response, "users/achievements_student.html")
+        self.assertContains(response, "Моя-А")
+        self.assertContains(response, "Моя-Б")
+        self.assertNotContains(response, "Чужа-В")
+        self.assertEqual(response.context["reputation"]["semester"], 10)
+        self.assertEqual(response.context["reputation"]["total"], 10)
+        self.assertEqual((response.context["approved_count"], response.context["pending_count"]), (1, 1))
+        self.assertContains(response, f"{self.cur.label} · 10 PR")
+        self.assertContains(response, f"{self.prev.label} · 0 PR")
+        self.assertContains(response, "Застосувати")
+        self.assertNotContains(response, "Заявки студентів")
+
+    def test_student_status_and_period_filters(self):
+        s = self.users["student"]
+        _att(s, self.p1, "approved", approved=self.at(self.cur), reputation=5, description="Підтв-А")
+        _att(s, self.p2, "pending", created=self.at(self.prev), description="Розгл-Б")
+        self.login("student")
+        response = self.client.get(self.url, {"status": "pending"})
+        self.assertNotContains(response, "Підтв-А")
+        self.assertContains(response, "Розгл-Б")
+        response = self.client.get(self.url, {"period": "current"})
+        self.assertContains(response, "Підтв-А")
+        self.assertNotContains(response, "Розгл-Б")
+        response = self.client.get(self.url, {"period": "semester", "semester": "garbage"})
+        self.assertContains(response, "Підтв-А")
+        self.assertContains(response, "Розгл-Б")
+
+    def test_reviewer_sees_only_pending_under_own_posts_by_default(self):
+        s, s2 = self.users["student"], self.users["student2"]
+        _att(s, self.p1, description="Очікує-А")
+        _att(s2, self.p1, "approved", approved=self.at(self.cur), reputation=5, description="Підтв-Б")
+        _att(s, self.p2, description="Чужа-В")
+        self.login("author")
+        response = self.client.get(self.url)
+        self.assertTemplateUsed(response, "users/achievements_reviewer.html")
+        self.assertContains(response, "Очікує-А")
+        self.assertNotContains(response, "Підтв-Б")
+        self.assertNotContains(response, "Чужа-В")
+        counts = {t["label"]: t["count"] for t in response.context["tabs"]}
+        self.assertEqual(counts, {"На розгляді": 1, "Підтверджені": 1, "Відхилені": 0, "Усі": 2})
+        response = self.client.get(self.url, {"status": "all"})
+        self.assertContains(response, "Підтв-Б")
+
+    def test_root_sees_all(self):
+        s = self.users["student"]
+        _att(s, self.p1, description="А-заявка")
+        _att(s, self.p2, description="Б-заявка")
+        self.login("root")
+        response = self.client.get(self.url)
+        self.assertContains(response, "А-заявка")
+        self.assertContains(response, "Б-заявка")
+
+    def test_view_mine_for_reviewer(self):
+        other_student = self.users["student"]
+        _att(other_student, self.p1, description="Студентська")
+        _att(self.users["author"], self.p2, description="Моя-викладача")
+        self.login("author")
+        response = self.client.get(self.url, {"view": "mine"})
+        self.assertTemplateUsed(response, "users/achievements_student.html")
+        self.assertContains(response, "Моя-викладача")
+        self.assertNotContains(response, "Студентська")
+        self.assertContains(response, "Заявки студентів")
+
+    def test_student_and_event_filters_and_panel(self):
+        s, s2 = self.users["student"], self.users["student2"]
+        p3 = Post.objects.create(title="Другий пост", author=self.users["author"])
+        _att(s, self.p1, "approved", approved=self.at(self.cur), reputation=10, description="С1-П1")
+        _att(s, p3, "approved", approved=self.at(self.cur), reputation=5, description="С1-П3")
+        _att(s2, self.p1, "pending", description="С2-П1")
+        _att(s2, self.p2, "approved", approved=self.at(self.cur), reputation=20, description="Чужа")
+        self.login("author")
+        response = self.client.get(self.url, {"status": "all", "student": s.pk})
+        self.assertContains(response, "С1-П1")
+        self.assertContains(response, "С1-П3")
+        self.assertNotContains(response, "С2-П1")
+        response = self.client.get(self.url, {"status": "all", "event": p3.pk})
+        self.assertContains(response, "С1-П3")
+        self.assertNotContains(response, "С1-П1")
+        panel = {x["id"]: x for x in response.context["students"]}
+        self.assertEqual(set(panel), {s.pk, s2.pk})
+        self.assertEqual((panel[s.pk]["count"], panel[s.pk]["pr"]), (2, 15))
+        self.assertEqual((panel[s2.pk]["count"], panel[s2.pk]["pr"]), (1, 0))
+        self.assertIn(f"student={s.pk}", panel[s.pk]["url"])
+        response = self.client.get(self.url, {"q": "бойко"})
+        self.assertEqual([x["id"] for x in response.context["students"]], [s2.pk])
+        self.assertEqual(len(response.context["student_options"]), 2)
+
+    def test_pagination_keeps_params(self):
+        User = get_user_model()
+        for i in range(31):
+            u = User.objects.create_user(username=f"u{i}", password="x")
+            _att(u, self.p1)
+        self.login("author")
+        response = self.client.get(self.url, {"status": "pending", "period": "all"})
+        self.assertEqual(len(response.context["page_obj"]), 30)
+        self.assertContains(response, "status=pending&amp;period=all&amp;page=2")
+        response = self.client.get(self.url, {"status": "pending", "page": 2})
+        self.assertEqual(len(response.context["page_obj"]), 1)
+
+    def test_query_count_does_not_grow(self):
+        User = get_user_model()
+        self.login("author")
+
+        def populate(n, tag):
+            for i in range(n):
+                u = User.objects.create_user(username=f"{tag}{i}", password="x")
+                att = _att(u, self.p1)
+                Attachment.objects.create(
+                    post_attendance=att, file=SimpleUploadedFile("a.pdf", PDF_BYTES)
+                )
+
+        populate(1, "a")
+        with CaptureQueriesContext(connection) as ctx:
+            self.client.get(self.url)
+        baseline = len(ctx)
+        populate(6, "b")
+        with self.assertNumQueries(baseline):
+            self.client.get(self.url)
+        self.login("student")
+        populate(0, "z")
+        for i in range(3):
+            _att(self.users["student"], Post.objects.create(title=f"N{i}", author=self.users["other"]))
+        with CaptureQueriesContext(connection) as ctx:
+            self.client.get(self.url)
+        base_student = len(ctx)
+        for i in range(4):
+            att = _att(self.users["student"], Post.objects.create(title=f"M{i}", author=self.users["other"]))
+            Attachment.objects.create(post_attendance=att, file=SimpleUploadedFile("a.pdf", PDF_BYTES))
+        with self.assertNumQueries(base_student):
+            self.client.get(self.url)
+
+    def test_reviews_redirects(self):
+        self.login("author")
+        response = self.client.get(reverse("users:reviews"))
+        self.assertRedirects(response, f"{self.url}?status=pending", fetch_redirect_response=False)
+
+    def test_home_links(self):
+        _att(self.users["student"], self.p1)
+        _att(self.users["student2"], self.p2)
+        home = reverse("users:home")
+        self.login("author")
+        response = self.client.get(home)
+        self.assertContains(response, "Заявки на підтвердження (1)")
+        self.assertContains(response, f'href="{self.url}?status=pending"')
+        self.assertContains(response, ">Досягнення</a>")
+        self.login("root")
+        self.assertContains(self.client.get(home), "Заявки на підтвердження (2)")
+        self.login("student")
+        response = self.client.get(home)
+        self.assertNotContains(response, "Заявки на підтвердження")
+        self.assertContains(response, ">Досягнення</a>")
+
+    def test_approve_with_next_returns_to_list(self):
+        att = _att(self.users["student"], self.p1)
+        self.login("author")
+        page = self.client.get(self.url)
+        self.assertContains(page, f'name="next" value="{self.url}"')
+        response = self.client.post(
+            reverse("users:attendance_approve", kwargs={"pk": att.pk}),
+            {"next": self.url, "reputation": "5"},
+        )
+        self.assertRedirects(response, self.url)
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class AttendanceDetailTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+        cls.post = Post.objects.create(
+            title="Олімпіада", author=cls.users["author"], description="Опис " * 100
+        )
+        cls.att = _att(cls.users["student"], cls.post, description="Роль-учасника")
+        Attachment.objects.create(
+            post_attendance=cls.att, file=SimpleUploadedFile("c.png", _image_bytes("PNG"))
+        )
+        cls.url = reverse("users:attendance_detail", kwargs={"pk": cls.att.pk})
+
+    def login(self, name):
+        self.client.force_login(self.users[name])
+
+    def test_anonymous_redirected(self):
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+
+    def test_stranger_gets_404(self):
+        for name in ("student2", "other"):
+            self.login(name)
+            self.assertEqual(self.client.get(self.url).status_code, 404, name)
+
+    def test_owner_sees_request_without_decision_links(self):
+        self.login("student")
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Роль-учасника")
+        self.assertContains(response, "Перейти до посту")
+        self.assertContains(response, "max-height: 480px")
+        self.assertContains(response, "Редагувати заявку")
+        self.assertContains(response, "Відкликати заявку")
+        self.assertNotContains(response, "Підтвердити…")
+        self.assertNotContains(response, reverse("users:attendance_approve", kwargs={"pk": self.att.pk}))
+        self.assertContains(response, f'href="{reverse("users:achievements")}?view=mine"')
+
+    def test_reviewer_sees_decision_links_with_next(self):
+        self.login("author")
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        approve = reverse("users:attendance_approve", kwargs={"pk": self.att.pk})
+        self.assertContains(response, f"{approve}?next=")
+        self.assertContains(response, "Підтвердити…")
+        self.assertNotContains(response, "Відкликати заявку")
+        self.login("root")
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_reviewer_approved_links_and_history(self):
+        decisions.approve(self.att, self.users["author"], 10, "Молодець")
+        decisions.change_reputation(self.att, self.users["author"], 15, "Вище")
+        self.login("author")
+        response = self.client.get(self.url)
+        self.assertContains(response, "Змінити")
+        self.assertContains(response, "Відхилити")
+        self.assertContains(response, "Історія")
+        self.assertContains(response, "Молодець")
+        self.assertContains(response, "10 → 15 PR")
+        self.assertNotContains(response, "Підтвердити…")
+
+    def test_pdf_shows_link(self):
+        att = _att(self.users["student2"], self.post)
+        Attachment.objects.create(post_attendance=att, file=SimpleUploadedFile("c.pdf", PDF_BYTES))
+        self.login("student2")
+        response = self.client.get(reverse("users:attendance_detail", kwargs={"pk": att.pk}))
+        self.assertContains(response, "Сертифікат (PDF)")
+
+    def test_root_own_request_has_no_decision(self):
+        att = _att(self.users["root"], self.post)
+        self.login("root")
+        response = self.client.get(reverse("users:attendance_detail", kwargs={"pk": att.pk}))
+        self.assertNotContains(response, "Підтвердити…")

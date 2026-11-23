@@ -13,6 +13,7 @@
         <a href="{% url 'frontpage:index' %}">Повернутися назад</a>
         <a href="{% url 'users:posts' %}">Стрічка новин</a>
         <a href="{% url 'password_change' %}">Змінити пароль</a>
-        {% if pending_reviews_count is not None %}<a href="{% url 'users:reviews' %}">Заявки на підтвердження ({{ pending_reviews_count }})</a>{% endif %}
+        <a href="{% url 'users:achievements' %}">Досягнення</a>
+        {% if pending_reviews_count is not None %}<a href="{% url 'users:achievements' %}?status=pending">Заявки на підтвердження ({{ pending_reviews_count }})</a>{% endif %}
     </nav>
 {% endblock %}

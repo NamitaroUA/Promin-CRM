@@ -1,0 +1,74 @@
+{% extends "users/base.html" %}
+
+{% block title %}
+Заявка: {{ post.title }}
+{% endblock %}
+
+{% block content %}
+<a href="{{ back_url }}">Досягнення</a>
+
+<h1>{{ attendance.user.last_name }} {{ attendance.user.first_name }}{% if attendance.user.group %}, {{ attendance.user.group }}{% endif %}</h1>
+<p>
+    Подано: {{ attendance.created_at }}.
+    <a href="{% url 'users:profile' pk=attendance.user.pk %}">Профіль студента</a>
+</p>
+<p>
+    <span class="status status--{{ attendance.status }}">{{ attendance.get_status_display }}</span>
+    {% if attendance.status == "approved" and attendance.reputation is not None %}<span class="badge">{{ attendance.reputation }} PR</span>{% endif %}
+</p>
+{% if attendance.status == "rejected" and attendance.review_comment %}
+<p>Причина відхилення: {{ attendance.review_comment }}</p>
+{% endif %}
+
+{% for attachment in attendance.attachments.all %}
+{% with url=attachment.file.url %}
+{% if attachment.is_image %}
+<p><a href="{{ url }}" target="_blank" rel="noopener"><img src="{{ url }}" alt="Сертифікат" style="max-height: 480px; max-width: 100%;"></a></p>
+{% else %}
+<p><a href="{{ url }}" target="_blank" rel="noopener">Сертифікат (PDF)</a></p>
+{% endif %}
+{% endwith %}
+{% endfor %}
+
+<p>{{ attendance.description }}</p>
+
+<section class="event-card">
+    {% if post.cover %}<img src="{{ post.cover.url }}" alt="" style="max-height: 200px; max-width: 100%;">{% endif %}
+    <p>{{ post.get_post_type_display }}{% if post.starts_at %}, {{ post.starts_at|date:"d.m.Y" }}{% if post.ends_at %}–{{ post.ends_at|date:"d.m.Y" }}{% endif %}{% endif %}</p>
+    <h2>{{ post.title }}</h2>
+    <p>{{ post.description|truncatechars:200 }}</p>
+    <a href="{% url 'users:post_detail' pk=post.pk %}">Перейти до посту</a>
+</section>
+
+{% if can_decide %}
+{% with next=request.get_full_path|urlencode:'' %}
+<section>
+    <h2>Рішення</h2>
+    <p>{{ attendance.get_status_display }}{% if attendance.status == "approved" and attendance.reputation is not None %}, {{ attendance.reputation }} PR{% endif %}</p>
+    {% if attendance.status == "approved" %}
+    <a href="{% url 'users:attendance_change_reputation' attendance.pk %}?next={{ next }}">Змінити</a>
+    <a href="{% url 'users:attendance_reject' attendance.pk %}?next={{ next }}">Відхилити</a>
+    {% else %}
+    <a href="{% url 'users:attendance_approve' attendance.pk %}?next={{ next }}">Підтвердити…</a>
+    {% if attendance.status == "pending" %}
+    <a href="{% url 'users:attendance_reject' attendance.pk %}?next={{ next }}">Відхилити</a>
+    {% endif %}
+    {% endif %}
+</section>
+{% endwith %}
+{% endif %}
+
+{% if is_owner %}
+{% if attendance.status == "pending" %}
+<a href="{% url 'users:attendance_edit' attendance.pk %}">Редагувати заявку</a>
+{% endif %}
+{% if attendance.status == "pending" or attendance.status == "rejected" %}
+<form method="post" action="{% url 'users:attendance_withdraw' attendance.pk %}">
+    {% csrf_token %}
+    <button type="submit" class="button--danger">Відкликати заявку</button>
+</form>
+{% endif %}
+{% endif %}
+
+{% include "users/includes/attendance_history.html" %}
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends "users/base.html" %}
+
+{% block title %}
+Досягнення
+{% endblock %}
+
+{% block content %}
+<h1>Досягнення</h1>
+<p><a href="{{ mine_url }}">Мої досягнення</a></p>
+
+{% include "users/includes/achievements_tabs.html" %}
+
+<div class="achievements-layout">
+<div class="achievements-main">
+<form method="get">
+    {% for name, value in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <label>Студент
+        <select name="student">
+            <option value=""></option>
+            {% for s in student_options %}<option value="{{ s.id }}"{% if filters.student == s.id %} selected{% endif %}>{{ s.name }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>Подія
+        <select name="event">
+            <option value=""></option>
+            {% for p in event_options %}<option value="{{ p.pk }}"{% if filters.event == p.pk %} selected{% endif %}>{{ p.title }}</option>{% endfor %}
+        </select>
+    </label>
+    {% include "users/includes/achievements_period.html" %}
+    <button type="submit">Застосувати</button>
+    <a href="{{ reset_url }}">Скинути</a>
+</form>
+
+{% if page_obj %}
+<ul>
+    {% for att in page_obj %}
+    {% include "users/includes/attendance_review_item.html" with next=request.get_full_path show_post=True %}
+    {% endfor %}
+</ul>
+{% else %}
+<p>Заявок немає.</p>
+{% endif %}
+
+{% if page_obj.has_other_pages %}
+<nav class="pagination">
+    {% if page_obj.has_previous %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Назад</a>{% endif %}
+    <span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Далі</a>{% endif %}
+</nav>
+{% endif %}
+</div>
+
+<aside class="achievements-students">
+    <h2>Студенти</h2>
+    <form method="get">
+        {% for name, value in q_hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+        <input type="search" name="q" value="{{ filters.q }}" aria-label="Пошук студента">
+        <button type="submit">Знайти</button>
+    </form>
+    <ul>
+        {% for s in students %}
+        <li><a href="{{ s.url }}">{{ s.name }}</a>{% if s.group %} ({{ s.group }}){% endif %}: {{ s.count }}, {{ s.pr }} PR</li>
+        {% empty %}
+        <li>Студентів немає.</li>
+        {% endfor %}
+    </ul>
+</aside>
+</div>
+
+<a href="{% url 'users:home' %}">Повернутися назад</a>
+{% endblock %}

@@ -2,15 +2,17 @@ from .utils import is_editor, is_root_editor, can_review_post
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from .reputation import reputation_summary
-from . import decisions
+from . import achievements, decisions
 from .forms import ApproveForm, AttendanceForm, ChangeReputationForm, PostForm, RejectForm
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from .models import User, Post, PostAttendance
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
+from django.http import Http404
 from django.db import IntegrityError, transaction
-from django.db.models import Case, Count, IntegerField, Prefetch, Q, Value, When
+from django.db.models import Case, IntegerField, Value, When
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.urls import reverse
 from django.utils.http import urlencode
@@ -323,29 +325,117 @@ def attendance_reject(request, pk):
 @login_required
 @require_GET
 def reviews(request):
-    root = is_root_editor(request.user)
-    base = Post.objects.all() if root else Post.objects.filter(author=request.user)
-    posts_qs = (
-        base.select_related("author")
-        .annotate(pending_count=Count("attendances", filter=Q(attendances__status="pending")))
-        .prefetch_related(
-            Prefetch(
-                "attendances",
-                queryset=PostAttendance.objects.filter(status="pending")
-                .select_related("user")
-                .prefetch_related("attachments")
-                .order_by("created_at"),
-                to_attr="pending_attendances",
-            )
-        )
-        .order_by("-pending_count", "-created_at")
+    # Old URL kept so existing links work; the list lives on the achievements page
+    return redirect(f"{reverse('users:achievements')}?status=pending")
+
+
+def _query_string(request, **override):
+    """Current GET params without the page number; a None override drops the param."""
+    params = request.GET.copy()
+    params.pop("page", None)
+    for key, value in override.items():
+        if value is None:
+            params.pop(key, None)
+        else:
+            params[key] = str(value)
+    return params.urlencode()
+
+
+def _tabs(request, filters, counts):
+    tabs = []
+    for key, label in achievements.STATUS_CHOICES:
+        query = _query_string(request, status=key)
+        tabs.append({
+            "label": label,
+            "count": counts[key],
+            "url": f"?{query}",
+            "active": filters["status"] == key,
+        })
+    return tabs
+
+
+def _filter_hidden(request, *names):
+    """Hidden inputs that keep the other filters when a small GET form is submitted."""
+    pairs = []
+    for name in names:
+        value = request.GET.get(name)
+        if value:
+            pairs.append((name, value))
+    return pairs
+
+
+@login_required
+@require_GET
+def achievements_page(request):
+    user = request.user
+    reviewer = achievements.is_reviewer(user)
+    mine = not reviewer or request.GET.get("view") == "mine"
+    filters = achievements.parse_filters(
+        request.GET, default_status="all" if mine else "pending"
     )
-    if root:
-        # Listing every post of the college would be noise
-        posts_qs = posts_qs.filter(pending_count__gt=0)
-    posts_list = list(posts_qs)
-    return render(request, "users/reviews.html", {
-        "posts": posts_list,
-        "is_root": root,
-        "total_pending": sum(p.pending_count for p in posts_list),
+    scope = achievements.scope_queryset(user, "mine" if mine else "reviews")
+    counts = achievements.status_counts(achievements.filter_queryset(scope, filters, with_status=False))
+    context = {
+        "filters": filters,
+        "tabs": _tabs(request, filters, counts),
+        "status_choices": achievements.STATUS_CHOICES,
+        "period_choices": achievements.PERIOD_CHOICES,
+        "options": achievements.period_choices(scope),
+        "is_reviewer": reviewer,
+    }
+    if mine:
+        overall = achievements.status_counts(scope)
+        items = list(achievements.listing(scope, filters))
+        context.update({
+            "reputation": reputation_summary(user),
+            "approved_count": overall["approved"],
+            "pending_count": overall["pending"],
+            "groups": achievements.group_by_semester(items),
+            "hidden": _filter_hidden(request, "status", "view"),
+        })
+        return render(request, "users/achievements_student.html", context)
+
+    page = Paginator(achievements.listing(scope, filters), 30).get_page(request.GET.get("page"))
+    students = achievements.students_summary(user)
+    context.update({
+        "page_obj": page,
+        "query": _query_string(request),
+        "students": achievements.search_students(students, filters["q"]),
+        "student_options": students,
+        "event_options": achievements.event_options(user),
+        "mine_url": f"{reverse('users:achievements')}?view=mine",
+        "reset_url": reverse("users:achievements"),
+        "hidden": _filter_hidden(request, "status", "q"),
+        "q_hidden": _filter_hidden(
+            request, "status", "period", "student", "semester", "year", "from", "to", "event"
+        ),
     })
+    for student in context["students"]:
+        student["url"] = f"?{_query_string(request, student=student['id'])}"
+    return render(request, "users/achievements_reviewer.html", context)
+
+
+@login_required
+@require_GET
+def attendance_detail(request, pk):
+    attendance = get_object_or_404(
+        PostAttendance.objects.select_related("post", "user").prefetch_related("attachments"),
+        pk=pk,
+    )
+    is_owner = attendance.user_id == request.user.id
+    can_review = can_review_post(request.user, attendance.post)
+    # Others get 404 so the existence of a request is not revealed
+    if not (is_owner or can_review):
+        raise Http404
+    back_url = reverse("users:achievements")
+    if is_owner:
+        back_url += "?view=mine"
+    context = {
+        "attendance": attendance,
+        "post": attendance.post,
+        "is_owner": is_owner,
+        "can_decide": can_review and not is_owner,
+        "events": attendance.events.select_related("actor"),
+        "back_url": back_url,
+    }
+    return render(request, "users/attendance_detail.html", context)
