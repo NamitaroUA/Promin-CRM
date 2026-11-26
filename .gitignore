@@ -1,4 +1,5 @@
 *.sqlite3
+media/
 .env
 __pycache__/
 *.py[cod]

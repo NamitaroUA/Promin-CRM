@@ -58,7 +58,7 @@ The interface is meant to be simple and clear for every generation. The site is 
 |---|---|
 | Backend | Python 3.14, Django 6.0 |
 | Database | PostgreSQL (Supabase) via `dj-database-url` and `psycopg` 3; SQLite locally when `DATABASE_URL` is not set |
-| Files | Supabase Storage (S3-compatible) via `django-storages` and `boto3`; file links are temporary and signed |
+| Files | Supabase Storage (S3-compatible) via `django-storages` and `boto3`; file links are temporary and signed. Locally, with `DEBUG=True` and no Supabase settings, files are kept in `media/` |
 | File processing | Pillow (server-side validation); in the browser, the Canvas API and [pdf.js](https://mozilla.github.io/pdf.js/) 4.10.38 (legacy build, Apache-2.0, vendored in `users/static/vendor/pdfjs/`) |
 | Frontend | Django templates, CSS, plain JavaScript with no framework or build step |
 | Hosting | Vercel |
