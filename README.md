@@ -20,9 +20,11 @@ The interface is meant to be simple and clear for every generation. The site is 
 
 ### User dashboard (`/dashboard/`)
 - **Home overview:** greeting, current semester, PR for the semester and all time, latest approved achievements, new posts; for reviewers also requests awaiting a decision and upcoming events.
-- **Dashboard menu** on every page (Home, Feed, Achievements with a badge of pending requests, Help, Profile).
-- **Profiles:** avatar (compressed in the browser) and an "about" text, editable by the owner. The phone number is visible only to the owner and teachers; other users see only approved achievements.
+- **Dashboard menu** on every page (Home, Feed, Achievements with a badge of pending requests, Help, Profile): a sidebar on desktop and a fixed bottom bar on phones.
+- **Design** in the club colours (blue and yellow), built from mock-ups approved by the author.
+- **Profiles:** avatar (compressed in the browser), an "about" text and activity directions (approved participations per post type). The avatar and text are editable by the owner. The phone number is visible only to the owner and teachers; other users see only approved achievements.
 - **Post feed.** Users in the **Editor** group create and edit posts. Only the author of a post can edit it. A post can have event start and end dates, a cover image and up to 10 gallery images, compressed in the browser to ≤ 100 KB.
+- **Uploads:** a chosen photo or file can be removed before the form is saved.
 - **Help page:** FAQ edited in the admin, tabs per role, search, an explanation of PR and a contact email.
 
 ### Reputation (PR)
@@ -95,25 +97,6 @@ The tests use a temporary database and in-memory storage, so nothing is uploaded
 
 ## Use of AI in development
 
-The author wrote the base of the project by hand, without AI: the project structure, the public pages and their styles, authentication, the user and post models, creating and editing posts, and the Supabase and Vercel setup. In the git history, these are all commits up to and including `a29e0bf`.
+The author wrote the base of the project by hand: the structure, the public pages, authentication, the user and post models, post editing and the Supabase and Vercel setup (all commits up to and including `a29e0bf`).
 
-**Developed with the help of AI:** everything that comes after commit `a29e0bf` in the git history (merged from the `feature/attendance-requests` branch):
-
-- the participation request feature: statuses, resubmission, rejection reason, the Root Editor role, the "Requests to confirm" page, the admin;
-- feature #2, reputation (branch `feature/reputation`), built the same way: PR and decision history, achievements pages, profiles, event posts with images, help page, home overview and dashboard menu; the mock-ups were made by Claude on a Claude design canvas and approved by the author;
-- in-browser certificate compression, server-side file validation and removal of files from storage;
-- the automated tests (`users/tests.py`);
-- minimal dashboard styles (`users/static/css/dashboard.css`), temporary until the design is developed;
-- small fixes: only the author can edit a post, handling of a deleted author, `ALLOWED_HOSTS` from an environment variable, removing compiled files from git;
-- this README.
-
-**How AI was used.** Tool: Claude Code (Anthropic Claude models), with a clear division of roles.
-
-- **Claude Opus:**
-  - analysed the project and the specification;
-  - drew up a stage-by-stage plan and proposed solution options with arguments (for example, ways to compress files);
-  - reviewed the code written by the other models and tested it in the browser;
-  - prepared mock-ups of a possible dashboard design (not part of the code).
-- **Claude Sonnet and Claude Haiku** wrote the code and ran the commands: Sonnet the more complex parts, Haiku the simpler edits, migrations and commits.
-- **The author** set the requirements, answered architecture questions and approved every stage. Before each change, the AI explained what would change and why (in a before/after format). New parts were introduced only after approval.
-- **Every change** is a separate git commit with an English message. Commits created by AI carry a `Co-Authored-By: Claude …` line.
+Later features were developed with the help of Claude Code (Anthropic Claude models): participation requests, reputation and achievements, profiles, the help page, in-browser file compression, the dashboard design and the automated tests. The author set the requirements, approved each step before it was implemented, **reviewed and tested the code** and approved every merge. Commits written with AI carry a `Co-Authored-By: Claude …` line.
