@@ -20,9 +20,9 @@
         <section class="split__side card photo-card">
             <h2>{{ form.avatar.label }}</h2>
             <div class="avatar-wrap" data-avatar-current>{% include "users/includes/avatar.html" with person=userObj size="lg" %}</div>
-            <div class="dropzone">
-                {{ form.avatar.errors }}
+            <div class="dropzone field">
                 <label for="{{ form.avatar.id_for_label }}">Завантажити фото</label>
+                {{ form.avatar.errors }}
                 {{ form.avatar }}
                 <span class="helptext">{{ form.avatar.help_text }}</span>
             </div>

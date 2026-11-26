@@ -283,12 +283,59 @@ export function attachCompressor(input) {
     if (current) current.hidden = true;
   };
   let latest = 0;
+  const submitButtons = () => (input.form ? [...input.form.querySelectorAll('[type="submit"], button:not([type])')] : []);
+
+  // Chosen (not yet submitted) files, each with a button that takes it out of the input.
+  const picked = document.createElement("div");
+  picked.className = "picked";
+  status.insertAdjacentElement("afterend", picked);
+  let thumbUrls = [];
+  const renderPicked = () => {
+    thumbUrls.forEach((u) => URL.revokeObjectURL(u));
+    thumbUrls = [];
+    picked.replaceChildren();
+    [...(input.files || [])].forEach((f, i) => {
+      const item = document.createElement("div");
+      item.className = "picked__item";
+      if (!avatarMode && f.type.startsWith("image/")) {
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(f);
+        img.alt = "";
+        thumbUrls.push(img.src);
+        item.classList.add("picked__item--image");
+        item.append(img);
+      } else {
+        const name = document.createElement("span");
+        name.textContent = f.name;
+        item.append(name);
+      }
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "picked__remove";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", `Прибрати ${f.name}`);
+      remove.addEventListener("click", () => removeAt(i));
+      item.append(remove);
+      picked.append(item);
+    });
+  };
+  const removeAt = (index) => {
+    latest++; // drops a compression that may still be running
+    const dt = new DataTransfer();
+    [...input.files].forEach((f, j) => { if (j !== index) dt.items.add(f); });
+    input.files = dt.files;
+    submitButtons().forEach((b) => { b.disabled = false; });
+    if (avatarMode) showPreview(input.files[0] || null);
+    show("");
+    renderPicked();
+  };
 
   input.addEventListener("change", async () => {
     const files = input.files ? [...input.files] : [];
     const file = files[0];
     const id = ++latest;
-    const buttons = input.form ? [...input.form.querySelectorAll('[type="submit"], button:not([type])')] : [];
+    const buttons = submitButtons();
+    renderPicked();
     if (!file) {
       buttons.forEach((b) => { b.disabled = false; }); // cancels any compression still running
       showPreview(null);
@@ -309,6 +356,7 @@ export function attachCompressor(input) {
         const before = results.reduce((sum, r) => sum + r.originalSize, 0);
         const after = results.reduce((sum, r) => sum + r.file.size, 0);
         show(`Готово: ${results.length} фото, ${formatSize(before)} → ${formatSize(after)}`);
+        renderPicked();
         return;
       }
       const result = avatarMode
@@ -329,11 +377,13 @@ export function attachCompressor(input) {
         status.style.whiteSpace = "pre-line";
       }
       if (avatarMode) showPreview(input.files[0]);
+      renderPicked();
     } catch (err) {
       if (id !== latest) return;
       console.error(err);
       input.value = "";
       if (avatarMode) showPreview(null);
+      renderPicked();
       show(err.message || "Не вдалося обробити файл.", true);
     } finally {
       if (id === latest) buttons.forEach((b) => { b.disabled = false; });
