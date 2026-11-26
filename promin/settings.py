@@ -153,16 +153,14 @@ AWS_S3_ADDRESSING_STYLE = 'path'
 AWS_S3_SIGNATURE_VERSION = 's3v4'
 AWS_QUERYSTRING_AUTH = True
 
-SUPABASE_STORAGE_CONFIGURED = all([
-    AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_STORAGE_BUCKET_NAME, AWS_S3_ENDPOINT_URL,
-])
+# Local development only: DEBUG, not on Vercel (which always sets VERCEL) and no bucket configured.
+# Then uploads go to MEDIA_ROOT, served by promin/urls.py. Everywhere else files go to Supabase.
+USE_LOCAL_MEDIA = DEBUG and not os.getenv('VERCEL') and not AWS_STORAGE_BUCKET_NAME
 
-# Local development (DEBUG) without Supabase settings keeps uploads in MEDIA_ROOT,
-# served by promin/urls.py. Production always uses Supabase and fails loudly if it is not configured.
-if SUPABASE_STORAGE_CONFIGURED or not DEBUG:
-    DEFAULT_STORAGE_BACKEND = "storages.backends.s3boto3.S3Boto3Storage"
-else:
+if USE_LOCAL_MEDIA:
     DEFAULT_STORAGE_BACKEND = "django.core.files.storage.FileSystemStorage"
+else:
+    DEFAULT_STORAGE_BACKEND = "storages.backends.s3boto3.S3Boto3Storage"
 
 STORAGES = {
     "default": {
