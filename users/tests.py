@@ -2304,3 +2304,23 @@ class DashboardMenuTests(TestCase):
 
     def test_login_page_has_no_menu(self):
         self.assertNotContains(self.client.get(reverse("login")), "Основна навігація")
+
+
+class TimestampedNameTests(SimpleTestCase):
+    def test_cyrillic_name_becomes_ascii_timestamp(self):
+        from users.uploads import TimestampedName
+        when = timezone.make_aware(datetime.datetime(2026, 11, 27, 9, 37, 47))
+        with mock.patch("django.utils.timezone.now", return_value=when):
+            name = TimestampedName("posts/covers")(None, "зображення_2026-11-27_093747535.WEBP")
+        self.assertRegex(name, r"^posts/covers/2026/11/20261127093747_[0-9a-f]{8}\.webp$")
+        self.assertTrue(name.isascii())
+
+    def test_flat_folder_and_bad_extension(self):
+        from users.uploads import TimestampedName
+        name = TimestampedName("avatars", by_month=False)(None, "ДЗК_Схема.drawio.вебп")
+        self.assertRegex(name, r"^avatars/\d{14}_[0-9a-f]{8}$")
+
+    def test_names_differ(self):
+        from users.uploads import TimestampedName
+        upload_to = TimestampedName("attachments")
+        self.assertNotEqual(upload_to(None, "a.png"), upload_to(None, "a.png"))

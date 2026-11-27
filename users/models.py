@@ -2,6 +2,8 @@ from django.db.models import SET_NULL, CASCADE
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 
+from .uploads import TimestampedName
+
 # Allowed reputation points (PR) for one approved request
 REPUTATION_CHOICES = [(0, "0 PR"), (5, "5 PR"), (10, "10 PR"), (15, "15 PR"), (20, "20 PR")]
 
@@ -43,7 +45,7 @@ class User(AbstractUser):
 
     group = models.CharField(max_length=10, blank=True, verbose_name="Група")
 
-    avatar = models.ImageField(upload_to="avatars/", null=True, blank=True, verbose_name="Фото профілю")
+    avatar = models.ImageField(upload_to=TimestampedName("avatars", by_month=False), null=True, blank=True, verbose_name="Фото профілю")
     description = models.TextField(blank=True, verbose_name="Опис")
 
 
@@ -74,7 +76,7 @@ class Post(models.Model):
     # Nullable only because old posts have no dates; forms will require them
     starts_at = models.DateTimeField(null=True, blank=True, verbose_name="Початок заходу")
     ends_at = models.DateTimeField(null=True, blank=True, verbose_name="Кінець заходу")
-    cover = models.ImageField(upload_to="posts/covers/%Y/%m/", null=True, blank=True, verbose_name="Обкладинка")
+    cover = models.ImageField(upload_to=TimestampedName("posts/covers"), null=True, blank=True, verbose_name="Обкладинка")
 
     def __str__(self):
         return self.title
@@ -82,12 +84,12 @@ class Post(models.Model):
 # Multiple images/files for a single post implementation
 class PostImage(models.Model):
     post = models.ForeignKey(Post, on_delete=CASCADE, related_name="images")
-    image = models.ImageField(upload_to="posts/images/%Y/%m/", verbose_name="Зображення")
+    image = models.ImageField(upload_to=TimestampedName("posts/images"), verbose_name="Зображення")
     last_edit = models.DateTimeField(auto_now=True, verbose_name="Оновлено")
 
 class PostFile(models.Model):
     post = models.ForeignKey(Post, on_delete=CASCADE, related_name="files")
-    file = models.FileField(verbose_name="Файл")
+    file = models.FileField(upload_to=TimestampedName("posts/files"), verbose_name="Файл")
     last_edit = models.DateTimeField(auto_now=True, verbose_name="Оновлено")
 
 class PostAttendance(models.Model):
@@ -148,7 +150,7 @@ class AttendanceEvent(models.Model):
 # Multiple attachments for single PostAttendance implementation
 class Attachment(models.Model):
     post_attendance = models.ForeignKey(PostAttendance, on_delete=CASCADE, related_name="attachments")
-    file = models.FileField(upload_to="attachments/%Y/%m/", verbose_name="Файл")
+    file = models.FileField(upload_to=TimestampedName("attachments"), verbose_name="Файл")
     last_edit = models.DateTimeField(auto_now=True, verbose_name="Оновлено")
 
     IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
