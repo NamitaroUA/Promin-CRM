@@ -2324,3 +2324,30 @@ class TimestampedNameTests(SimpleTestCase):
         from users.uploads import TimestampedName
         upload_to = TimestampedName("attachments")
         self.assertNotEqual(upload_to(None, "a.png"), upload_to(None, "a.png"))
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class FeedPaginationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+        for i in range(31):
+            Post.objects.create(title=f"Пост {i:02d}", author=cls.users["author"])
+
+    def setUp(self):
+        self.client.force_login(self.users["student"])
+
+    def test_thirty_per_page_newest_first(self):
+        response = self.client.get(reverse("users:posts"))
+        titles = [p.title for p in response.context["posts_list"]]
+        self.assertEqual(len(titles), 30)
+        self.assertEqual(titles[0], "Пост 30")
+        self.assertContains(response, "?page=2")
+        response = self.client.get(reverse("users:posts"), {"page": 2})
+        self.assertEqual([p.title for p in response.context["posts_list"]], ["Пост 00"])
+        self.assertContains(response, "?page=1")
+
+    def test_bad_page_falls_back(self):
+        for page in ("abc", "999", "-1"):
+            response = self.client.get(reverse("users:posts"), {"page": page})
+            self.assertEqual(response.status_code, 200, page)

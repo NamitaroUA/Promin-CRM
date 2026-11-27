@@ -24,6 +24,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 HOME_ACHIEVEMENTS = 3
 HOME_POSTS = 4
 HOME_PENDING = 5
+FEED_PAGE_SIZE = 30
 SUPPORT_EMAIL = "bogdankodinets@gmail.com"
 
 
@@ -167,11 +168,8 @@ def profile_edit(request):
 
 @login_required
 def posts(request):
-    posts_list = Post.objects.all()
-    filtered = posts_list.order_by('-created_at')
-
-    context = {'posts_list': filtered}
-
+    page = Paginator(Post.objects.order_by('-created_at', '-id'), FEED_PAGE_SIZE).get_page(request.GET.get("page"))
+    context = {'posts_list': page.object_list, 'page_obj': page}
     return render(request, "users/posts.html", context)
 
 def _post_detail_context(request, post, form=None):

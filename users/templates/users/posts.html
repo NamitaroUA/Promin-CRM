@@ -22,6 +22,13 @@
     {% include "users/includes/post_card.html" with excerpt=True %}
     {% endfor %}
 </div>
+{% if page_obj.has_other_pages %}
+<nav class="pagination" aria-label="Сторінки стрічки">
+    {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">← Новіші</a>{% endif %}
+    <span class="muted">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Старіші →</a>{% endif %}
+</nav>
+{% endif %}
 {% else %}
 <p class="card empty">Постів поки немає.</p>
 {% endif %}
