@@ -2167,12 +2167,12 @@ class HomeTests(TestCase):
         self.assertContains(response, "Останні досягнення")
         self.assertContains(response, "Підтверджених досягнень поки немає.")
 
-    def test_new_posts_limited_to_four_newest(self):
-        for i in range(5):
+    def test_new_posts_limited_to_six_newest(self):
+        for i in range(7):
             Post.objects.create(title=f"Новий {i}", author=self.users["other"])
         self.login("student")
         titles = [p.title for p in self.client.get(self.url).context["new_posts"]]
-        self.assertEqual(titles, ["Новий 4", "Новий 3", "Новий 2", "Новий 1"])
+        self.assertEqual(titles, ["Новий 6", "Новий 5", "Новий 4", "Новий 3", "Новий 2", "Новий 1"])
 
     def test_new_post_shows_cover_and_dates(self):
         post = Post.objects.create(

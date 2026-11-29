@@ -23,6 +23,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 HOME_ACHIEVEMENTS = 3
 HOME_POSTS = 4
+HOME_NEW_POSTS = 6
 HOME_PENDING = 5
 FEED_PAGE_SIZE = 30
 SUPPORT_EMAIL = "bogdankodinets@gmail.com"
@@ -43,7 +44,7 @@ def home(request):
             .select_related("post")
             .order_by("-approved_at", "-id")[:HOME_ACHIEVEMENTS]
         ),
-        "new_posts": list(Post.objects.order_by("-created_at", "-id")[:HOME_POSTS]),
+        "new_posts": list(Post.objects.order_by("-created_at", "-id")[:HOME_NEW_POSTS]),
         "next": reverse("users:home"),
     }
     reviewer = achievements.is_reviewer(user)
