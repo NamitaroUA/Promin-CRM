@@ -16,11 +16,14 @@ Including another URLconf
 """
 from django.conf import settings
 from django.contrib import admin
+from django.contrib.auth.views import LoginView
 from django.urls import include, path
 from django.conf.urls.static import static
 
 urlpatterns = [
     path("", include("frontpage.urls")),
+    # Signed-in users opening the login page go to the dashboard (no stale login form)
+    path("accounts/login/", LoginView.as_view(redirect_authenticated_user=True), name="login"),
     path("accounts/", include("django.contrib.auth.urls")),
     path("dashboard/", include("users.urls")),
     path('admin/', admin.site.urls),

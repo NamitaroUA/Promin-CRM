@@ -143,3 +143,22 @@ class CsrfFailurePageTests(TestCase):
         entry = ErrorLog.objects.get()
         self.assertEqual(entry.logger, "django.security.csrf")
         self.assertIn("CSRF", entry.message)
+
+
+@override_settings(PASSWORD_HASHERS=FAST_HASHERS)
+class LoginRedirectTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_user("olena", password="x")
+
+    def test_anonymous_sees_the_form(self):
+        response = self.client.get(reverse("login"))
+        self.assertContains(response, "<title>Вхід</title>")
+        self.assertContains(response, 'lang="uk"')
+
+    def test_signed_in_user_is_redirected(self):
+        self.client.force_login(self.user)
+        url = reverse("login")
+        self.assertRedirects(self.client.get(url), reverse("users:home"))
+        self.assertRedirects(self.client.get(url, {"next": "/dashboard/posts/"}), "/dashboard/posts/")
+        self.assertRedirects(self.client.get(url, {"next": "https://evil.example/"}), reverse("users:home"))
