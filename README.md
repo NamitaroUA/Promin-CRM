@@ -26,6 +26,7 @@ The interface is meant to be simple and clear for every generation. The site is 
 - **Profiles:** avatar (compressed in the browser), an "about" text and activity directions (approved participations per post type). The avatar and text are editable by the owner. The phone number is visible only to the owner and teachers; other users see only approved achievements.
 - **Post feed.** Users in the **Editor** group create and edit posts. Only the author of a post can edit it. A post can have event start and end dates, a cover image and up to 10 gallery images, compressed in the browser to ≤ 100 KB.
 - **Uploads:** a chosen photo or file can be removed before the form is saved.
+- **Deleting posts:** the author (Editor) deletes their own post, a Root Editor any post, after a confirmation page. The post disappears from the feed and its cover and photos leave storage, but its requests, decision history, certificates and PR stay; links to it are shown as inactive with a "пост видалено" mark.
 - **Discord announcements:** when a post is published through the site form, a message with its title, link, type, dates, author and cover is sent to a Discord channel. The webhook is set in the `DISCORD_NEW_POST_WEBHOOK` environment variable; without it nothing is sent. Mentions are disabled, and a failed announcement never affects the post.
 - **Help page:** FAQ edited in the admin, tabs per role, search, an explanation of PR and a contact email.
 
@@ -87,6 +88,11 @@ templates/   login and password change pages
 
 - Users are created by an administrator in the admin (`/admin/`).
 - The **Editor** (publishing posts) and **Root Editor** (reviewing any request) roles are assigned in the user's "Groups" field. Both groups are created automatically by the migrations.
+
+### Storage cleanup
+- File sizes are stored in the database, so storage usage is known without asking Supabase. Superusers see it in the admin ("Сховище").
+- When usage reaches 80 % of the 500 MB limit, photos of the oldest posts are removed until it drops to 70 %: gallery images first, then covers. Posts whose event ended less than a year ago are not touched. Certificates and avatars are never removed.
+- The cleanup runs daily through Vercel Cron (`vercel.json`, protected by the `CRON_SECRET` environment variable) and can be started manually from the admin page. Each run is recorded in the error log.
 
 ### Error log
 - Warnings, server errors and CSRF failures are stored in the database for 30 days (Vercel's free plan keeps runtime logs for one hour). Each entry has the time, source, message, traceback, address, user and browser; request bodies, cookies and IP addresses are not stored.
