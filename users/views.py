@@ -1,8 +1,8 @@
-from .utils import is_editor, is_root_editor, can_review_post, can_see_phone, sees_teacher_help
+from .utils import is_editor, is_root_editor, can_delete_post, can_review_post, can_see_phone, sees_teacher_help
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from .reputation import current_semester, reputation_summary
-from . import achievements, decisions, feed, notifications
+from . import achievements, decisions, feed, notifications, post_actions
 from .forms import ApproveForm, AttendanceForm, ChangeReputationForm, PostForm, ProfileForm, RejectForm
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
@@ -224,6 +224,20 @@ def _post_detail_context(request, post, form=None):
         "attendance_form": attendance_form,
         "attendances": attendances,
     }
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def post_delete(request, pk):
+    post = get_object_or_404(Post, pk=pk)
+    if not can_delete_post(request.user, post):
+        raise Http404
+    if request.method == "POST":
+        post_actions.soft_delete_post(post, request.user)
+        messages.success(request, f"Пост «{post.title}» видалено.")
+        return redirect("users:posts")
+    counts = post.attendances.aggregate(total=Count("id"), approved=Count("id", filter=Q(status="approved")))
+    return render(request, "users/post_delete.html", {"post": post, "counts": counts})
+
 
 @login_required
 def post_detail(request, pk):

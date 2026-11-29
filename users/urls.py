@@ -11,6 +11,7 @@ urlpatterns = [
     path("posts/<int:pk>/", views.post_detail, name="post_detail"),
     path("posts/new/", views.post_new, name='post_new'),
     path("posts/<int:pk>/edit/", views.post_edit, name="post_edit"),
+    path("posts/<int:pk>/delete/", views.post_delete, name="post_delete"),
     path("posts/<int:pk>/attend/", views.attendance_submit, name="attendance_submit"),
     path("attendance/<int:pk>/edit/", views.attendance_edit, name="attendance_edit"),
     path("attendance/<int:pk>/withdraw/", views.attendance_withdraw, name="attendance_withdraw"),

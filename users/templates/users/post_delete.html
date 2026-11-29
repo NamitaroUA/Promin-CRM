@@ -1,0 +1,25 @@
+{% extends "users/base.html" %}
+
+{% block title %}
+Видалити пост
+{% endblock %}
+
+{% block content %}
+<div class="dialog section">
+<section class="card section">
+    <div class="dialog__head">
+        <div>
+            <h1 class="h-dialog">Видалити пост?</h1>
+            <p class="muted">{{ post.title }}</p>
+        </div>
+        <a href="{% url 'users:post_detail' pk=post.pk %}" class="dialog__close" aria-label="Закрити">×</a>
+    </div>
+    <p>Пост зникне зі стрічки, обкладинку й фото буде видалено. {% if counts.total %}Заявки: {{ counts.total }}, з них підтверджених: {{ counts.approved }}. Вони й нараховані PR збережуться.{% else %}Заявок на нього немає.{% endif %}</p>
+    <form method="post" class="actions actions--end">
+        {% csrf_token %}
+        <a href="{% url 'users:post_detail' pk=post.pk %}" class="btn btn--secondary">Скасувати</a>
+        <button type="submit" class="btn btn--danger">Видалити пост</button>
+    </form>
+</section>
+</div>
+{% endblock %}

@@ -2,7 +2,7 @@ from django.db import transaction
 from django.db.models.signals import post_delete, pre_save
 from django.dispatch import receiver
 
-from .models import Attachment, Post, PostImage, User
+from .models import Attachment, Post, PostFile, PostImage, User
 
 
 # Django does not remove the stored file when a model row is deleted.
@@ -31,6 +31,11 @@ def delete_post_image_file(sender, instance, **kwargs):
     _delete_file_after_commit(instance.image)
 
 
+@receiver(post_delete, sender=PostFile)
+def delete_post_file(sender, instance, **kwargs):
+    _delete_file_after_commit(instance.file)
+
+
 @receiver(post_delete, sender=Post)
 def delete_post_cover_file(sender, instance, **kwargs):
     _delete_file_after_commit(instance.cover)
@@ -45,7 +50,8 @@ def _delete_replaced_file(model, instance, field):
     # Replaced or cleared file: remove the OLD one once the save commits
     if instance.pk is None:
         return
-    old = model.objects.filter(pk=instance.pk).values_list(field, flat=True).first()
+    # _base_manager: Post.objects hides deleted posts
+    old = model._base_manager.filter(pk=instance.pk).values_list(field, flat=True).first()
     if old and old != getattr(instance, field).name:
         storage = getattr(instance, field).storage
         transaction.on_commit(lambda: storage.delete(old), robust=True)

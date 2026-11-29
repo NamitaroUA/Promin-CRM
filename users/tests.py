@@ -2583,3 +2583,73 @@ class ActivePostManagerTests(TestCase):
         self.assertTrue(att.post.is_deleted)
         self.assertTrue(achievements.is_reviewer(users["author"]))
         self.assertEqual([p.pk for p in achievements.event_options(users["author"])], [post.pk])
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class PostDeleteTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+
+    def setUp(self):
+        self.post = Post.objects.create(title="Хакатон", author=self.users["author"], starts_at=timezone.now())
+        self.post.cover = SimpleUploadedFile("c.png", _image_bytes("PNG"))
+        self.post.save()
+        self.image = PostImage.objects.create(post=self.post, image=SimpleUploadedFile("g.png", _image_bytes("PNG")))
+        self.approved = _att(self.users["student"], self.post, "approved", approved=timezone.now(), reputation=15)
+        self.pending = _att(self.users["student2"], self.post)
+        self.url = reverse("users:post_delete", args=[self.post.pk])
+
+    def delete_as(self, name):
+        self.client.force_login(self.users[name])
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(self.url)
+
+    def test_permissions(self):
+        for name in ("student", "other"):
+            self.client.force_login(self.users[name])
+            self.assertEqual(self.client.get(self.url).status_code, 404, name)
+            self.assertEqual(self.client.post(self.url).status_code, 404, name)
+        self.client.force_login(self.users["author"])
+        page = self.client.get(self.url)
+        self.assertContains(page, "Заявки: 2, з них підтверджених: 1.")
+        self.assertContains(self.client.get(reverse("users:post_detail", args=[self.post.pk])), self.url)
+        self.client.force_login(self.users["student"])
+        self.assertNotContains(self.client.get(reverse("users:post_detail", args=[self.post.pk])), self.url)
+
+    def test_root_editor_deletes_any_post(self):
+        self.assertRedirects(self.delete_as("root"), reverse("users:posts"))
+        self.post.refresh_from_db()
+        self.assertEqual(self.post.deleted_by, self.users["root"])
+
+    def test_delete_keeps_requests_and_pr_and_removes_media(self):
+        cover_name, image_name = self.post.cover.name, self.image.image.name
+        before = reputation_summary(self.users["student"])
+        response = self.delete_as("author")
+        self.assertRedirects(response, reverse("users:posts"), fetch_redirect_response=False)
+        self.assertContains(self.client.get(reverse("users:posts")), "Пост «Хакатон» видалено.")
+        post = Post.all_objects.get(pk=self.post.pk)
+        self.assertTrue(post.is_deleted)
+        self.assertFalse(post.cover)
+        self.assertFalse(PostImage.objects.filter(pk=self.image.pk).exists())
+        self.assertFalse(default_storage.exists(cover_name))
+        self.assertFalse(default_storage.exists(image_name))
+        self.assertEqual(reputation_summary(self.users["student"]), before)
+        self.assertEqual(PostAttendance.objects.get(pk=self.pending.pk).status, "pending")
+        self.assertTrue(PostAttendance.objects.filter(pk=self.approved.pk, reputation=15).exists())
+
+    def test_deleted_post_disappears(self):
+        self.delete_as("author")
+        self.assertEqual(list(self.client.get(reverse("users:posts")).context["posts_list"]), [])
+        self.assertNotIn(self.post.pk, [p.pk for p in self.client.get(reverse("users:home")).context["new_posts"]])
+        for name in ("post_detail", "post_edit", "post_delete"):
+            self.assertEqual(self.client.get(reverse(f"users:{name}", args=[self.post.pk])).status_code, 404, name)
+        self.client.force_login(self.users["other"])
+        submit = self.client.post(reverse("users:attendance_submit", args=[self.post.pk]), {"description": "x"})
+        self.assertEqual(submit.status_code, 404)
+
+    @override_settings(DISCORD_NEW_POST_WEBHOOK="https://discord.test/api/webhooks/1/x")
+    def test_no_discord_message_on_delete(self):
+        with mock.patch("users.notifications.urllib.request.urlopen") as urlopen:
+            self.delete_as("author")
+        urlopen.assert_not_called()

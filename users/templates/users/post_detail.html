@@ -10,9 +10,14 @@
 {% block content %}
 <div class="page-head">
     <a href="{% url 'users:posts' %}" class="back-link">← До стрічки</a>
-    {% if user|is_editor and post.author == user %}
-    <a href="{% url 'users:post_edit' pk=post.pk %}" class="btn btn--secondary btn--sm">Редагувати</a>
-    {% endif %}
+    <span class="actions">
+        {% if user|is_editor and post.author == user %}
+        <a href="{% url 'users:post_edit' pk=post.pk %}" class="btn btn--secondary btn--sm">Редагувати</a>
+        {% endif %}
+        {% if user|can_delete_post:post %}
+        <a href="{% url 'users:post_delete' pk=post.pk %}" class="btn btn--danger-outline btn--sm">Видалити</a>
+        {% endif %}
+    </span>
 </div>
 
 <article class="card card--flush">

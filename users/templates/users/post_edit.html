@@ -49,6 +49,7 @@
     </div>
     {% include "users/includes/post_preview.html" %}
     <div class="actions actions--end">
+        {% if is_edit and user|can_delete_post:form.instance %}<a href="{% url 'users:post_delete' pk=form.instance.pk %}" class="btn btn--danger-outline grow-end">Видалити пост</a>{% endif %}
         <a href="{% if is_edit %}{% url 'users:post_detail' pk=form.instance.pk %}{% else %}{% url 'users:posts' %}{% endif %}" class="btn btn--secondary">Скасувати</a>
         <button type="submit" class="btn btn--primary">{% if is_edit %}Зберегти{% else %}Опублікувати{% endif %}</button>
     </div>
