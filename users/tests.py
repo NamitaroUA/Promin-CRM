@@ -3,6 +3,7 @@ import io
 import json
 import re
 import urllib.error
+import uuid
 from unittest import mock
 
 from PIL import Image
@@ -1822,6 +1823,7 @@ class PostFormTests(TestCase):
 
     def data(self, **extra):
         data = {
+            "submission_key": str(uuid.uuid4()),
             "title": "Хакатон", "post_type": "event", "description": "Опис",
             "starts_at": "2026-12-05T10:00", "ends_at": "2026-12-06T10:00",
         }
@@ -1935,7 +1937,7 @@ class PostPagesTests(TestCase):
 
     def test_create_post_with_dates_and_cover(self):
         response = self.client.post(reverse("users:post_new"), {
-            "title": "Хакатон", "post_type": "event", "description": "Опис",
+            "title": "Хакатон", "post_type": "event", "description": "Опис", "submission_key": str(uuid.uuid4()),
             "starts_at": "2026-12-05T10:00", "ends_at": "2026-12-06T10:00",
             "cover": self.img(),
         })
@@ -2503,6 +2505,7 @@ class DiscordNotificationTests(TestCase):
 
     def create(self, **extra):
         data = {"title": "Хакатон @everyone", "post_type": "event", "description": "Опис " * 100,
+                "submission_key": str(uuid.uuid4()),
                 "starts_at": "2026-12-05T10:00", "ends_at": "2026-12-05T18:00", **extra}
         with self.captureOnCommitCallbacks(execute=True):
             return self.client.post(reverse("users:post_new"), data)
@@ -2835,3 +2838,50 @@ class StorageEntryPointTests(TestCase):
             response = self.client.post(url, follow=True)
         cleanup.assert_called_once()
         self.assertContains(response, "Нічого не видалено")
+
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS,
+                   DISCORD_NEW_POST_WEBHOOK="https://discord.test/api/webhooks/1/x")
+class DuplicatePostSubmitTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+
+    def setUp(self):
+        self.client.force_login(self.users["author"])
+        patcher = mock.patch("users.notifications.urllib.request.urlopen")
+        self.urlopen = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def send(self, key):
+        data = {"title": "Хакатон", "post_type": "event", "starts_at": "2026-12-05T10:00", "submission_key": key}
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(reverse("users:post_new"), data)
+
+    def test_same_form_sent_twice_creates_one_post_and_one_message(self):
+        key = str(uuid.uuid4())
+        self.assertRedirects(self.send(key), reverse("users:posts"))
+        post = Post.objects.get()
+        self.assertRedirects(self.send(key), reverse("users:post_detail", args=[post.pk]))
+        self.assertEqual(Post.objects.count(), 1)
+        self.assertEqual(self.urlopen.call_count, 1)
+
+    def test_different_forms_create_different_posts(self):
+        self.send(str(uuid.uuid4()))
+        self.send(str(uuid.uuid4()))
+        self.assertEqual(Post.objects.count(), 2)
+
+    def test_missing_or_bad_key_is_rejected(self):
+        for key in ("", "not-a-uuid"):
+            response = self.send(key)
+            self.assertEqual(response.status_code, 200, key)
+            self.assertContains(response, "Форма застаріла. Оновіть сторінку й спробуйте ще раз.")
+        self.assertFalse(Post.objects.exists())
+
+    def test_create_page_has_key_and_script(self):
+        response = self.client.get(reverse("users:post_new"))
+        self.assertContains(response, 'name="submission_key"')
+        self.assertContains(response, "js/submit_once.js")
+        post = Post.objects.create(title="Старий", author=self.users["author"], starts_at=timezone.now())
+        self.assertNotContains(self.client.get(reverse("users:post_edit", args=[post.pk])), 'name="submission_key"')

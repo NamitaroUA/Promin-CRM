@@ -12,6 +12,7 @@
 <h1>{% if is_edit %}Редагування посту{% else %}Новий пост{% endif %}</h1>
 <form method="POST" enctype="multipart/form-data" class="form-stack"> {% csrf_token %}
     {{ form.non_field_errors }}
+    {% for hidden in form.hidden_fields %}{{ hidden.errors }}{{ hidden }}{% endfor %}
     <div class="split">
         <div class="split__main card form-stack">
             <div class="field">{{ form.title.as_field_group }}</div>

@@ -62,6 +62,14 @@ class PostForm(forms.ModelForm):
         help_text=f"До {MAX_POST_IMAGES} зображень, JPG або PNG. Кожне буде стиснуто до 100 КБ.",
         widget=MultipleFileInput(attrs={"accept": ".png,.jpg,.jpeg", "data-compress-image": ""}),
     )
+    # Set when the create page opens; see post_new
+    submission_key = forms.UUIDField(
+        widget=forms.HiddenInput,
+        error_messages={
+            "required": "Форма застаріла. Оновіть сторінку й спробуйте ще раз.",
+            "invalid": "Форма застаріла. Оновіть сторінку й спробуйте ще раз.",
+        },
+    )
     remove_images = forms.ModelMultipleChoiceField(
         queryset=PostImage.objects.none(),
         required=False,
@@ -77,6 +85,7 @@ class PostForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if self.instance.pk:
             self.fields["remove_images"].queryset = self.instance.images.all()
+            del self.fields["submission_key"]  # repeating an edit just saves the same data
         else:
             del self.fields["remove_images"]
             del self.fields["remove_cover"]

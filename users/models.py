@@ -92,6 +92,8 @@ class Post(models.Model):
     cover_size = models.PositiveIntegerField(default=0, editable=False, verbose_name="Розмір обкладинки, байт")
     # Set when storage cleanup removed the photos of this old post (users/storage.py)
     media_removed_at = models.DateTimeField(null=True, blank=True, verbose_name="Фото видалено для звільнення місця")
+    # One key per create form: a repeated submit of the same form finds this post instead of creating another
+    submission_key = models.UUIDField(null=True, blank=True, unique=True, editable=False, verbose_name="Ключ форми створення")
     # Soft delete: requests, their history and PR stay; see users/post_actions.py
     deleted_at = models.DateTimeField(null=True, blank=True, db_index=True, verbose_name="Видалено")
     deleted_by = models.ForeignKey(User, null=True, blank=True, on_delete=SET_NULL, related_name="+", verbose_name="Ким видалено")

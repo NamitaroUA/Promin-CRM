@@ -1,3 +1,5 @@
+import uuid
+
 from .utils import is_editor, is_root_editor, can_delete_post, can_review_post, can_see_phone, sees_teacher_help
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -244,6 +246,13 @@ def post_detail(request, pk):
     post = get_object_or_404(Post, pk=pk)
     return render(request, "users/post_detail.html", _post_detail_context(request, post))
 
+def _created_post_redirect(key):
+    post = Post.all_objects.filter(submission_key=key).first()
+    if post is None or post.is_deleted:
+        return redirect("users:posts")
+    return redirect("users:post_detail", pk=post.pk)
+
+
 @login_required
 def post_new(request):
     if not is_editor(request.user):
@@ -251,13 +260,20 @@ def post_new(request):
     if request.method == "POST":
         form = PostForm(request.POST, request.FILES)
         if form.is_valid():
+            key = form.cleaned_data["submission_key"]
+            if Post.all_objects.filter(submission_key=key).exists():
+                return _created_post_redirect(key)  # the same form sent again
             form.instance.author = request.user
-            post = form.save()
+            form.instance.submission_key = key
+            try:
+                post = form.save()
+            except IntegrityError:
+                return _created_post_redirect(key)  # a parallel submit of the same form won
             post_url = request.build_absolute_uri(reverse("users:post_detail", args=[post.pk]))
             transaction.on_commit(lambda: notifications.notify_new_post(post, post_url))
             return redirect('users:posts')
-    else:    
-        form = PostForm()
+    else:
+        form = PostForm(initial={"submission_key": uuid.uuid4()})
     return render(request, 'users/post_edit.html', {'form': form, 'is_edit': False})
 
 @login_required
