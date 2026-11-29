@@ -318,6 +318,7 @@ export function attachCompressor(input) {
       item.append(remove);
       picked.append(item);
     });
+    input.dispatchEvent(new CustomEvent("compress:files", { bubbles: true }));
   };
   const removeAt = (index) => {
     latest++; // drops a compression that may still be running

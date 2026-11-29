@@ -1,0 +1,31 @@
+<section class="card form-stack post-preview" data-post-preview{% if form.instance.cover %} data-initial-cover="{{ form.instance.cover.url }}"{% endif %}>
+    <h2>Попередній перегляд</h2>
+    <div class="post-preview__grid">
+        <div class="stack">
+            <p class="quote__label">У стрічці</p>
+            <article class="post-card">
+                <img class="post-card__cover" alt="" data-preview-cover hidden>
+                <span class="post-card__cover cover-empty" data-preview-cover-empty>{% include "users/includes/cover_icon.html" %}</span>
+                <div class="post-card__body">
+                    <div class="post-card__meta"><span class="chip" data-preview-type></span><span data-preview-dates></span></div>
+                    <h3 data-preview-title></h3>
+                    <p data-preview-excerpt></p>
+                </div>
+            </article>
+        </div>
+        <div class="stack">
+            <p class="quote__label">На сторінці посту</p>
+            <article class="card card--flush">
+                <img class="card__cover card__cover--tall" alt="" data-preview-cover hidden>
+                <div class="card__body">
+                    <div class="post-card__meta"><span class="chip" data-preview-type></span><span data-preview-dates></span></div>
+                    <h2 data-preview-title></h2>
+                    <p class="post-text" data-preview-text></p>
+                    <div class="gallery" data-preview-gallery>
+                        {% if form.instance.pk %}{% for image in form.instance.images.all %}<img src="{{ image.image.url }}" alt="" data-existing-image="{{ image.pk }}">{% endfor %}{% endif %}
+                    </div>
+                </div>
+            </article>
+        </div>
+    </div>
+</section>

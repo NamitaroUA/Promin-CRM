@@ -47,10 +47,12 @@
             <div class="dropzone"><div class="field">{{ form.images.as_field_group }}</div></div>
         </div>
     </div>
+    {% include "users/includes/post_preview.html" %}
     <div class="actions actions--end">
         <a href="{% if is_edit %}{% url 'users:post_detail' pk=form.instance.pk %}{% else %}{% url 'users:posts' %}{% endif %}" class="btn btn--secondary">Скасувати</a>
         <button type="submit" class="btn btn--primary">{% if is_edit %}Зберегти{% else %}Опублікувати{% endif %}</button>
     </div>
 </form>
 <script type="module" src="{% static 'js/certificate_compress.js' %}"></script>
+<script src="{% static 'js/post_preview.js' %}" defer></script>
 {% endblock %}

@@ -402,3 +402,10 @@ legend { padding: 0; margin-bottom: 10px; font-size: 16px; font-weight: 600; }
 .photo-card { display: flex; flex-direction: column; align-items: center; gap: 16px; }
 .photo-card > h2 { align-self: flex-start; }
 .photo-card .dropzone { width: 100%; }
+
+/* ---- Post preview on the post form ---- */
+.post-preview__grid { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.post-preview__grid > :first-child { flex: 0 1 300px; min-width: 0; }
+.post-preview__grid > :last-child { flex: 1 1 360px; min-width: 0; }
+.post-preview .gallery img { height: 100px; cursor: default; border-radius: 10px; }
+.post-preview [hidden] { display: none; }
