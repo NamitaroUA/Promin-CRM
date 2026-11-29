@@ -1,0 +1,7 @@
+{% if page_obj.has_other_pages %}
+<nav class="pagination" aria-label="Сторінки">
+    {% if page_obj.has_previous %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">← {{ prev_label|default:"Назад" }}</a>{% endif %}
+    <span class="muted">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">{{ next_label|default:"Далі" }} →</a>{% endif %}
+</nav>
+{% endif %}

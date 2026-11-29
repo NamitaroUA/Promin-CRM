@@ -180,6 +180,7 @@ a.stat:hover { color: inherit; box-shadow: 0 4px 18px rgba(16, 24, 22, 0.14); }
 .filters :is(select, input:not([type=hidden])) { min-height: 40px; margin-top: 6px; font-size: 14px; }
 .filters .actions { flex: 0 0 auto; }
 .filters__tabs { flex: 1 1 100%; }
+.filters .filters__wide { flex: 2 1 260px; max-width: none; }
 .side-row__name { font-weight: 600; }
 .filters [hidden] { display: none; }
 @media (max-width: 720px) { .filters label { max-width: none; flex-basis: 140px; } }

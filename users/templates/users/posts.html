@@ -16,20 +16,35 @@
     {% endif %}
 </div>
 
+<form method="get" class="filters" role="search">
+    <label class="filters__wide">Пошук
+        <input type="search" name="q" value="{{ filters.q }}" maxlength="100" placeholder="Назва або опис">
+    </label>
+    <label>Порядок
+        <select name="sort">
+            {% for key, label in sort_choices %}<option value="{{ key }}"{% if filters.sort == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+    </label>
+    <label>З
+        <input type="date" name="from" value="{{ filters.from|date:'Y-m-d' }}">
+    </label>
+    <label>По
+        <input type="date" name="to" value="{{ filters.to|date:'Y-m-d' }}">
+    </label>
+    <div class="actions">
+        <button type="submit" class="btn btn--primary btn--sm">Застосувати</button>
+        {% if is_filtered %}<a href="{% url 'users:posts' %}" class="btn btn--ghost btn--sm">Скинути</a>{% endif %}
+    </div>
+</form>
+
 {% if posts_list %}
 <div class="posts">
     {% for post in posts_list %}
     {% include "users/includes/post_card.html" with excerpt=True %}
     {% endfor %}
 </div>
-{% if page_obj.has_other_pages %}
-<nav class="pagination" aria-label="Сторінки стрічки">
-    {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">← Новіші</a>{% endif %}
-    <span class="muted">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
-    {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Старіші →</a>{% endif %}
-</nav>
-{% endif %}
+{% include "users/includes/pagination.html" with prev_label="Попередня" next_label="Наступна" %}
 {% else %}
-<p class="card empty">Постів поки немає.</p>
+<p class="card empty">{% if is_filtered %}Нічого не знайдено.{% else %}Постів поки немає.{% endif %}</p>
 {% endif %}
 {% endblock %}

@@ -2424,3 +2424,54 @@ class ReviewNoteTests(TestCase):
             self.assertContains(self.client.get(url), short, msg_prefix=url)
         self.client.force_login(self.users["author"])
         self.assertContains(self.client.get(reverse("users:achievements"), {"status": "all"}), short)
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class FeedFilterTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+        day = lambda d, h=10: timezone.make_aware(datetime.datetime(2026, 12, d, h, 0))  # noqa: E731
+        author = cls.users["author"]
+        cls.a = Post.objects.create(title="Хакатон", description="Команди до 4 осіб", author=author,
+                                    starts_at=day(5), ends_at=day(6))
+        cls.b = Post.objects.create(title="Олімпіада", description="Математика", author=author, starts_at=day(10))
+        cls.c = Post.objects.create(title="Новина без дат", description="Про хакатон", author=author)
+        Post.objects.filter(pk=cls.c.pk).update(created_at=day(1))
+
+    def setUp(self):
+        self.client.force_login(self.users["student"])
+
+    def titles(self, **params):
+        response = self.client.get(reverse("users:posts"), params)
+        self.assertEqual(response.status_code, 200)
+        return [p.title for p in response.context["posts_list"]]
+
+    def test_sorting(self):
+        self.assertEqual(self.titles(), ["Новина без дат", "Олімпіада", "Хакатон"])
+        self.assertEqual(self.titles(sort="old"), ["Хакатон", "Олімпіада", "Новина без дат"])
+        self.assertEqual(self.titles(sort="start_asc"), ["Хакатон", "Олімпіада", "Новина без дат"])
+        self.assertEqual(self.titles(sort="start_desc"), ["Олімпіада", "Хакатон", "Новина без дат"])
+        self.assertEqual(self.titles(sort="end_desc"), ["Олімпіада", "Хакатон", "Новина без дат"])
+        self.assertEqual(self.titles(sort="bogus"), self.titles())
+
+    def test_search_in_title_and_description(self):
+        # Case-insensitive matching of Cyrillic needs PostgreSQL; SQLite folds only ASCII
+        self.assertEqual(sorted(self.titles(q="акатон")), ["Новина без дат", "Хакатон"])
+        self.assertEqual(self.titles(q="математика"), ["Олімпіада"])
+
+    def test_period_overlaps_event(self):
+        self.assertEqual(self.titles(**{"from": "2026-12-06", "to": "2026-12-06"}), ["Хакатон"])
+        self.assertEqual(self.titles(**{"from": "2026-12-07"}), ["Олімпіада"])
+        self.assertEqual(self.titles(to="2026-12-01"), ["Новина без дат"])
+        self.assertEqual(self.titles(**{"from": "2026-12-10", "to": "2026-12-05"}), ["Олімпіада", "Хакатон"])
+        self.assertEqual(len(self.titles(**{"from": "garbage"})), 3)
+
+    def test_pagination_keeps_filters_and_empty_state(self):
+        response = self.client.get(reverse("users:posts"), {"q": "нема такого"})
+        self.assertContains(response, "Нічого не знайдено.")
+        self.assertContains(response, "Скинути")
+        for i in range(31):
+            Post.objects.create(title=f"Хакатон {i}", author=self.users["author"])
+        response = self.client.get(reverse("users:posts"), {"q": "Хакатон", "sort": "old"})
+        self.assertContains(response, "?q=%D0%A5%D0%B0%D0%BA%D0%B0%D1%82%D0%BE%D0%BD&amp;sort=old&amp;page=2")

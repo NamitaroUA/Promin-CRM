@@ -2,7 +2,7 @@ from .utils import is_editor, is_root_editor, can_review_post, can_see_phone, se
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from .reputation import current_semester, reputation_summary
-from . import achievements, decisions
+from . import achievements, decisions, feed
 from .forms import ApproveForm, AttendanceForm, ChangeReputationForm, PostForm, ProfileForm, RejectForm
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
@@ -169,8 +169,16 @@ def profile_edit(request):
 
 @login_required
 def posts(request):
-    page = Paginator(Post.objects.order_by('-created_at', '-id'), FEED_PAGE_SIZE).get_page(request.GET.get("page"))
-    context = {'posts_list': page.object_list, 'page_obj': page}
+    filters = feed.parse_filters(request.GET)
+    page = Paginator(feed.queryset(filters), FEED_PAGE_SIZE).get_page(request.GET.get("page"))
+    context = {
+        'posts_list': page.object_list,
+        'page_obj': page,
+        'filters': filters,
+        'is_filtered': feed.is_filtered(filters),
+        'sort_choices': feed.SORT_CHOICES,
+        'query': _query_string(request),
+    }
     return render(request, "users/posts.html", context)
 
 def _post_detail_context(request, post, form=None):

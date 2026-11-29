@@ -48,13 +48,7 @@
             </ul>
         </section>
 
-        {% if page_obj.has_other_pages %}
-        <nav class="pagination" aria-label="Сторінки">
-            {% if page_obj.has_previous %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">← Назад</a>{% endif %}
-            <span class="muted">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
-            {% if page_obj.has_next %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Далі →</a>{% endif %}
-        </nav>
-        {% endif %}
+        {% include "users/includes/pagination.html" %}
     </div>
 
     <aside class="split__side card card--tight">
