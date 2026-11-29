@@ -2562,3 +2562,24 @@ class DiscordNotificationTests(TestCase):
         self.assertTrue(Post.objects.exists())
         self.assertIn("HTTP 429", logs.output[0])
         self.assertNotIn("secret-token", logs.output[0])
+
+
+class SafeTestRunnerTests(SimpleTestCase):
+    def test_webhook_is_empty_during_tests(self):
+        from django.conf import settings
+        self.assertEqual(settings.DISCORD_NEW_POST_WEBHOOK, "")
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class ActivePostManagerTests(TestCase):
+    def test_deleted_posts_hidden_from_default_manager_but_reachable_from_requests(self):
+        users = _mk_users()
+        post = Post.objects.create(title="Захід", author=users["author"])
+        att = _att(users["student"], post, "approved", approved=timezone.now(), reputation=10)
+        Post.all_objects.filter(pk=post.pk).update(deleted_at=timezone.now())
+        self.assertFalse(Post.objects.filter(pk=post.pk).exists())
+        self.assertTrue(Post.all_objects.filter(pk=post.pk).exists())
+        att = PostAttendance.objects.select_related("post").get(pk=att.pk)
+        self.assertTrue(att.post.is_deleted)
+        self.assertTrue(achievements.is_reviewer(users["author"]))
+        self.assertEqual([p.pk for p in achievements.event_options(users["author"])], [post.pk])

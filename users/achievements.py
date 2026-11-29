@@ -35,7 +35,7 @@ def is_reviewer(user):
     return (
         is_editor(user)
         or is_root_editor(user)
-        or Post.objects.filter(author=user).exists()
+        or Post.all_objects.filter(author=user).exists()  # deleted posts still have requests
     )
 
 
@@ -245,11 +245,12 @@ def search_students(students, q):
 
 
 def event_options(user):
+    # Deleted posts stay in the filter: their requests and PR remain
     if is_root_editor(user):
-        posts = Post.objects.filter(attendances__isnull=False).distinct()
+        posts = Post.all_objects.filter(attendances__isnull=False).distinct()
     else:
-        posts = Post.objects.filter(author=user)
-    return list(posts.only("id", "title").order_by("-created_at", "-id"))
+        posts = Post.all_objects.filter(author=user)
+    return list(posts.only("id", "title", "deleted_at").order_by("-created_at", "-id"))
 
 
 def pending_count(user):

@@ -42,6 +42,7 @@ CSRF_FAILURE_VIEW = "monitoring.views.csrf_failure"
 
 # Discord webhook for new post announcements; empty = nothing is sent (local, tests)
 DISCORD_NEW_POST_WEBHOOK = os.getenv("DISCORD_NEW_POST_WEBHOOK", "")
+TEST_RUNNER = "promin.test_runner.SafeTestRunner"  # empties the webhook during tests
 LOGIN_REDIRECT_URL = "users:home"
 LOGOUT_REDIRECT_URL = "/"
 

@@ -52,11 +52,22 @@ class User(AbstractUser):
     def __str__(self):
         return f"{self.username} ({self.first_name} {self.last_name})"
 
+class ActivePostManager(models.Manager):
+    """Posts that are not deleted. Related access (attendance.post) uses the
+    base manager, so achievements keep their deleted posts."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
 class Post(models.Model):
 
     # Sorts out by "created_at"
     class Meta:
         ordering = ["created_at"]
+
+    objects = ActivePostManager()
+    all_objects = models.Manager()
     
     POST_TYPES = [
         ('event', "Подія"),
@@ -77,9 +88,16 @@ class Post(models.Model):
     starts_at = models.DateTimeField(null=True, blank=True, verbose_name="Початок заходу")
     ends_at = models.DateTimeField(null=True, blank=True, verbose_name="Кінець заходу")
     cover = models.ImageField(upload_to=TimestampedName("posts/covers"), null=True, blank=True, verbose_name="Обкладинка")
+    # Soft delete: requests, their history and PR stay; see users/post_actions.py
+    deleted_at = models.DateTimeField(null=True, blank=True, db_index=True, verbose_name="Видалено")
+    deleted_by = models.ForeignKey(User, null=True, blank=True, on_delete=SET_NULL, related_name="+", verbose_name="Ким видалено")
 
     def __str__(self):
         return self.title
+
+    @property
+    def is_deleted(self):
+        return self.deleted_at is not None
 
 # Multiple images/files for a single post implementation
 class PostImage(models.Model):
