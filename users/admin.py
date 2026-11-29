@@ -85,7 +85,13 @@ class CustomUserAdmin(UserAdmin):
 
 @admin.register(Post)
 class CustomPost(ModelAdmin):
-    list_display = ["title","author", "post_type", "last_edit", "created_at"]
+    list_display = ["title","author", "post_type", "last_edit", "created_at", "deleted_at"]
+    list_filter = [("deleted_at", admin.EmptyFieldListFilter)]
+    readonly_fields = ["deleted_at", "deleted_by"]
+
+    def get_queryset(self, request):
+        # Post.objects hides deleted posts; the admin shows all of them
+        return Post.all_objects.select_related("author")
 
 
 class AttachmentAdminForm(forms.ModelForm):

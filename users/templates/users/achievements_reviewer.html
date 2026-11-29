@@ -26,7 +26,7 @@
     <label>Подія
         <select name="event">
             <option value="">{% if user|is_root_editor %}Усі пости{% else %}Усі мої пости{% endif %}</option>
-            {% for p in event_options %}<option value="{{ p.pk }}"{% if filters.event == p.pk %} selected{% endif %}>{{ p.title }}</option>{% endfor %}
+            {% for p in event_options %}<option value="{{ p.pk }}"{% if filters.event == p.pk %} selected{% endif %}>{{ p.title }}{% if p.deleted_at %} (видалено){% endif %}</option>{% endfor %}
         </select>
     </label>
     {% include "users/includes/achievements_period.html" %}

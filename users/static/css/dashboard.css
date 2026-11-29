@@ -132,6 +132,8 @@ img { max-width: 100%; }
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
 }
 .chip--neutral { color: var(--muted); background: var(--neutral-bg); }
+.list-row__body > .chip { align-self: flex-start; }
+.post-link--deleted { color: var(--muted); }
 .chip--approved { color: var(--success); background: var(--success-bg); }
 .chip--pending { color: var(--warning); background: var(--warning-bg); }
 .chip--rejected { color: var(--danger); background: var(--danger-bg); }

@@ -328,7 +328,7 @@ def attendance_edit(request, pk):
     )
     if attendance.status != "pending":
         messages.error(request, "Змінити можна лише заявку, що очікує розгляду.")
-        return redirect("users:post_detail", pk=attendance.post_id)
+        return _back_from_request(attendance)
 
     if request.method == "POST":
         form = AttendanceForm(request.POST, request.FILES, instance=attendance)
@@ -337,7 +337,7 @@ def attendance_edit(request, pk):
                 form.save()
                 decisions.record_student_event(attendance, request.user, "edited")
             messages.success(request, "Заявку оновлено.")
-            return redirect("users:post_detail", pk=attendance.post_id)
+            return _back_from_request(attendance)
         status = 400
     else:
         form = AttendanceForm(instance=attendance)
@@ -349,15 +349,17 @@ def attendance_edit(request, pk):
 @login_required
 @require_POST
 def attendance_withdraw(request, pk):
-    attendance = get_object_or_404(PostAttendance, pk=pk, user=request.user)
-    post_pk = attendance.post_id
+    attendance = get_object_or_404(PostAttendance.objects.select_related("post"), pk=pk, user=request.user)
+    post = attendance.post
     if attendance.status == "approved":
         messages.error(request, "Підтверджену заявку відкликати не можна.")
-        return redirect("users:post_detail", pk=post_pk)
+        return _back_from_request(attendance)
     # Cascade removes Attachment rows; the post_delete signal removes the files
     attendance.delete()
     messages.success(request, "Заявку відкликано.")
-    return redirect("users:post_detail", pk=post_pk)
+    if post.is_deleted:
+        return redirect(f"{reverse('users:achievements')}?view=mine")
+    return redirect("users:post_detail", pk=post.pk)
 
 
 def _load_reviewable_attendance(request, pk):
@@ -370,6 +372,13 @@ def _load_reviewable_attendance(request, pk):
     return attendance
 
 
+def _back_from_request(attendance):
+    """Back to the post, or to the request page when the post is deleted."""
+    if attendance.post.is_deleted:
+        return redirect("users:attendance_detail", attendance.pk)
+    return redirect("users:post_detail", pk=attendance.post_id)
+
+
 def _review_redirect(request, attendance):
     next_url = request.POST.get("next", "")
     if next_url and url_has_allowed_host_and_scheme(
@@ -378,7 +387,7 @@ def _review_redirect(request, attendance):
         require_https=request.is_secure(),
     ):
         return redirect(next_url)
-    return redirect("users:post_detail", pk=attendance.post_id)
+    return _back_from_request(attendance)
 
 
 def _next_param(request):
@@ -437,7 +446,7 @@ def attendance_change_reputation(request, pk):
     attendance = _load_reviewable_attendance(request, pk)
     if attendance.status != "approved":
         messages.error(request, "Змінити PR можна лише для підтвердженої заявки.")
-        return redirect("users:post_detail", pk=attendance.post_id)
+        return _back_from_request(attendance)
     if request.method == "POST":
         form = ChangeReputationForm(request.POST)
         if form.is_valid():
@@ -457,7 +466,7 @@ def attendance_reject(request, pk):
     attendance = _load_reviewable_attendance(request, pk)
     if attendance.status == "rejected":
         messages.error(request, "Заявку вже відхилено.")
-        return redirect("users:post_detail", pk=attendance.post_id)
+        return _back_from_request(attendance)
     if request.method == "POST":
         data = request.POST.copy()
         # The inline form in the review list still sends "review_comment"

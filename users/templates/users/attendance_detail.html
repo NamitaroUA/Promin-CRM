@@ -57,8 +57,9 @@
             <div class="card__body">
                 <div class="post-card__meta"><span class="chip">{{ post.get_post_type_display }}</span>{% if post.starts_at %}<span>{% include "users/includes/event_dates.html" with post=post %}</span>{% endif %}</div>
                 <h2>{{ post.title }}</h2>
+                {% include "users/includes/post_deleted_chip.html" %}
                 {% if post.description %}<p class="small">{{ post.description|truncatechars:200 }}</p>{% endif %}
-                <a href="{% url 'users:post_detail' pk=post.pk %}" class="more-link">Перейти до посту ↗</a>
+                {% if not post.is_deleted %}<a href="{% url 'users:post_detail' pk=post.pk %}" class="more-link">Перейти до посту ↗</a>{% endif %}
             </div>
         </section>
 

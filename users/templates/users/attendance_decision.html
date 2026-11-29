@@ -13,7 +13,7 @@
             <h1 class="h-dialog">{% if mode == "approve" %}Підтвердити участь{% elif mode == "change" %}Змінити PR{% else %}Відхилити заявку{% endif %}</h1>
             <p class="muted meta-line">
                 <span><a href="{% url 'users:profile' pk=attendance.user.pk %}">{{ attendance.user.last_name }} {{ attendance.user.first_name }}</a></span>
-                <span><a href="{% url 'users:post_detail' pk=attendance.post.pk %}">{{ attendance.post.title }}</a></span>
+                <span>{% include "users/includes/post_link.html" with post=attendance.post %}</span>
             </p>
         </div>
         <a href="{% url 'users:attendance_detail' attendance.pk %}" class="dialog__close" aria-label="Закрити">×</a>

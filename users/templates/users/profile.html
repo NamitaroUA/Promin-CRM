@@ -51,8 +51,8 @@
                 {% endfor %}
                 {% endif %}
                 <div class="list-row__body">
-                    <a href="{% if is_own %}{% url 'users:attendance_detail' att.pk %}{% else %}{% url 'users:post_detail' att.post.pk %}{% endif %}" class="list-row__title">{{ att.post.title }}</a>
-                    <span class="list-row__meta">{{ att.post.get_post_type_display }}</span>
+                    {% if is_own %}<a href="{% url 'users:attendance_detail' att.pk %}" class="list-row__title">{{ att.post.title }}</a>{% else %}{% include "users/includes/post_link.html" with post=att.post class="list-row__title" %}{% endif %}
+                    <span class="list-row__meta">{{ att.post.get_post_type_display }} {% include "users/includes/post_deleted_chip.html" with post=att.post %}</span>
                     {% if att.description %}<p>{{ att.description }}</p>{% endif %}
                     {% include "users/includes/review_note.html" %}
                     <span class="actions small">{% if is_own %}<span class="chip chip--{{ att.status }}">{{ att.get_status_display }}</span>{% endif %}<span class="muted small">{% if att.status == "approved" %}{{ att.approved_at|date:"d.m.Y" }}{% else %}{{ att.created_at|date:"d.m.Y" }}{% endif %}</span></span>

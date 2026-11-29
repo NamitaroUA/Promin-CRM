@@ -106,7 +106,7 @@
         <h2 class="card__head">Останні досягнення</h2>
         <ul>
             {% for att in last_achievements %}
-            <li class="side-row"><a href="{% url 'users:attendance_detail' att.pk %}" class="side-row__main"><span>{{ att.post.title }}</span></a><span class="pr">{{ att.reputation|default:0 }} PR</span></li>
+            <li class="side-row"><a href="{% url 'users:attendance_detail' att.pk %}" class="side-row__main"><span>{{ att.post.title }} {% include "users/includes/post_deleted_chip.html" with post=att.post %}</span></a><span class="pr">{{ att.reputation|default:0 }} PR</span></li>
             {% empty %}
             <li class="empty">Підтверджених досягнень поки немає.</li>
             {% endfor %}

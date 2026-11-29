@@ -2653,3 +2653,61 @@ class PostDeleteTests(TestCase):
         with mock.patch("users.notifications.urllib.request.urlopen") as urlopen:
             self.delete_as("author")
         urlopen.assert_not_called()
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class DeletedPostLinkTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+        cls.post = Post.objects.create(title="Старий захід", author=cls.users["author"], starts_at=timezone.now())
+        cls.approved = _att(cls.users["student"], cls.post, "approved", approved=timezone.now(), reputation=10)
+        cls.pending = _att(cls.users["student2"], cls.post)
+        Post.all_objects.filter(pk=cls.post.pk).update(deleted_at=timezone.now())
+        cls.post_url = reverse("users:post_detail", args=[cls.post.pk])
+
+    def test_request_pages_show_inactive_post(self):
+        self.client.force_login(self.users["author"])
+        for url in (reverse("users:attendance_detail", args=[self.approved.pk]),
+                    reverse("users:attendance_change_reputation", args=[self.approved.pk]),
+                    reverse("users:attendance_approve", args=[self.pending.pk])):
+            response = self.client.get(url)
+            self.assertContains(response, "пост видалено", msg_prefix=url)
+            self.assertNotContains(response, f'href="{self.post_url}"', msg_prefix=url)
+
+    def test_lists_and_profile_mark_deleted_post(self):
+        self.client.force_login(self.users["student"])
+        for url in (reverse("users:achievements"), reverse("users:home"),
+                    reverse("users:profile", args=[self.users["student"].pk])):
+            self.assertContains(self.client.get(url), "пост видалено", msg_prefix=url)
+        self.client.force_login(self.users["student2"])
+        other_profile = self.client.get(reverse("users:profile", args=[self.users["student"].pk]))
+        self.assertContains(other_profile, "post-link--deleted")
+        self.assertNotContains(other_profile, f'href="{self.post_url}"')
+        self.client.force_login(self.users["author"])
+        reviews = self.client.get(reverse("users:achievements"), {"status": "all"})
+        self.assertContains(reviews, "Старий захід (видалено)")
+        self.assertContains(reviews, "пост видалено")
+
+    def test_pending_request_still_decided_and_redirects_to_request(self):
+        self.client.force_login(self.users["author"])
+        response = self.client.post(reverse("users:attendance_approve", args=[self.pending.pk]), {"reputation": "5"})
+        self.assertRedirects(response, reverse("users:attendance_detail", args=[self.pending.pk]))
+        self.client.force_login(self.users["student2"])
+        PostAttendance.objects.filter(pk=self.pending.pk).update(status="pending")
+        response = self.client.post(reverse("users:attendance_withdraw", args=[self.pending.pk]))
+        self.assertRedirects(response, reverse("users:achievements") + "?view=mine")
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class DeletedPostAdminTests(TestCase):
+    def test_admin_lists_deleted_posts(self):
+        admin_user = get_user_model().objects.create_superuser("adm", "adm@example.com", "x")
+        post = Post.objects.create(title="Прихований", author=admin_user)
+        Post.all_objects.filter(pk=post.pk).update(deleted_at=timezone.now())
+        self.client.force_login(admin_user)
+        url = reverse("admin:users_post_changelist")
+        self.assertContains(self.client.get(url), "Прихований")
+        self.assertContains(self.client.get(url, {"deleted_at__isempty": "0"}), "Прихований")
+        self.assertNotContains(self.client.get(url, {"deleted_at__isempty": "1"}), "Прихований")
+        self.assertEqual(self.client.get(reverse("admin:users_post_change", args=[post.pk])).status_code, 200)

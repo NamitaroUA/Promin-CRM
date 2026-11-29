@@ -10,7 +10,7 @@
 <div class="page-head">
     <div>
         <h1>Редагування заявки</h1>
-        <a href="{% url 'users:post_detail' pk=attendance.post.pk %}" class="list-row__meta">{{ attendance.post.title }}</a>
+        <span>{% include "users/includes/post_link.html" with post=attendance.post class="list-row__meta" %}</span>
     </div>
 </div>
 
@@ -28,7 +28,7 @@
         <div class="field">{{ form.description.as_field_group }}</div>
         <div class="dropzone"><div class="field">{{ form.certificate.as_field_group }}</div></div>
         <div class="actions actions--end">
-            <a href="{% url 'users:post_detail' pk=attendance.post.pk %}" class="btn btn--secondary">Скасувати</a>
+            <a href="{% if attendance.post.is_deleted %}{% url 'users:attendance_detail' attendance.pk %}{% else %}{% url 'users:post_detail' pk=attendance.post.pk %}{% endif %}" class="btn btn--secondary">Скасувати</a>
             <button type="submit" class="btn btn--primary">Зберегти</button>
         </div>
     </form>
