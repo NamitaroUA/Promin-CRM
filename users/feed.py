@@ -1,4 +1,4 @@
-"""Filters for the post feed: ordering, an event period and a text search."""
+"""Filters for the post feed: ordering, event type, an event period and a text search."""
 import datetime
 
 from django.db.models import F, Q
@@ -26,6 +26,7 @@ _ORDERING = {
     "end_desc": [F("event_end").desc(nulls_last=True), F("id").desc()],
 }
 MAX_QUERY = 100
+_TYPES = {key for key, _ in Post.POST_TYPES}
 
 
 def _date(value):
@@ -46,11 +47,12 @@ def parse_filters(params):
         "from": date_from,
         "to": date_to,
         "q": (params.get("q") or "").strip()[:MAX_QUERY],
+        "type": params.get("type") if params.get("type") in _TYPES else "",
     }
 
 
 def is_filtered(filters):
-    return bool(filters["from"] or filters["to"] or filters["q"] or filters["sort"] != "new")
+    return bool(filters["from"] or filters["to"] or filters["q"] or filters["type"] or filters["sort"] != "new")
 
 
 def _day_start(day):
@@ -70,6 +72,8 @@ def queryset(filters):
     )
     if filters["q"]:
         qs = qs.filter(Q(title__icontains=filters["q"]) | Q(description__icontains=filters["q"]))
+    if filters["type"]:
+        qs = qs.filter(post_type=filters["type"])
     if filters["from"]:
         qs = qs.filter(period_end__gte=_day_start(filters["from"]))
     if filters["to"]:

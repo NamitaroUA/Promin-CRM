@@ -2467,6 +2467,15 @@ class FeedFilterTests(TestCase):
         self.assertEqual(self.titles(**{"from": "2026-12-10", "to": "2026-12-05"}), ["Олімпіада", "Хакатон"])
         self.assertEqual(len(self.titles(**{"from": "garbage"})), 3)
 
+    def test_type_filter_and_panel_state(self):
+        Post.objects.filter(pk=self.b.pk).update(post_type="science")
+        self.assertEqual(self.titles(type="science"), ["Олімпіада"])
+        self.assertEqual(len(self.titles(type="bogus")), 3)
+        closed = self.client.get(reverse("users:posts")).content.decode()
+        self.assertIn('<details class="filters-panel">', closed)
+        opened = self.client.get(reverse("users:posts"), {"type": "science"}).content.decode()
+        self.assertIn('<details class="filters-panel" open>', opened)
+
     def test_pagination_keeps_filters_and_empty_state(self):
         response = self.client.get(reverse("users:posts"), {"q": "нема такого"})
         self.assertContains(response, "Нічого не знайдено.")

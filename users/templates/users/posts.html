@@ -16,9 +16,17 @@
     {% endif %}
 </div>
 
+<details class="filters-panel"{% if is_filtered %} open{% endif %}>
+<summary class="btn btn--secondary btn--sm">Фільтри{% if is_filtered %} · активні{% endif %}</summary>
 <form method="get" class="filters" role="search">
     <label class="filters__wide">Пошук
         <input type="search" name="q" value="{{ filters.q }}" maxlength="100" placeholder="Назва або опис">
+    </label>
+    <label>Тип
+        <select name="type">
+            <option value="">Усі типи</option>
+            {% for key, label in type_choices %}<option value="{{ key }}"{% if filters.type == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
     </label>
     <label>Порядок
         <select name="sort">
@@ -36,6 +44,7 @@
         {% if is_filtered %}<a href="{% url 'users:posts' %}" class="btn btn--ghost btn--sm">Скинути</a>{% endif %}
     </div>
 </form>
+</details>
 
 {% if posts_list %}
 <div class="posts">

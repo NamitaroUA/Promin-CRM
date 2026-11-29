@@ -177,6 +177,7 @@ def posts(request):
         'filters': filters,
         'is_filtered': feed.is_filtered(filters),
         'sort_choices': feed.SORT_CHOICES,
+        'type_choices': Post.POST_TYPES,
         'query': _query_string(request),
     }
     return render(request, "users/posts.html", context)
