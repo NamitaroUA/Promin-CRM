@@ -32,6 +32,7 @@
             <span>опубліковано {{ post.created_at|date:"d.m.Y" }}</span>
             {% if post.last_edit|date:"Ymd" != post.created_at|date:"Ymd" %}<span>змінено {{ post.last_edit|date:"d.m.Y" }}</span>{% endif %}
         </p>
+        {% if post.media_removed_at %}<p class="muted small">Фото видалено, щоб звільнити місце.</p>{% endif %}
         {% if post.description %}<p class="post-text">{{ post.description }}</p>{% endif %}
         {% with images=post.images.all %}
         {% if images %}

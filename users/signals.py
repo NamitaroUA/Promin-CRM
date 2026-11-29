@@ -65,3 +65,37 @@ def delete_replaced_avatar(sender, instance, **kwargs):
 @receiver(pre_save, sender=Post)
 def delete_replaced_cover(sender, instance, **kwargs):
     _delete_replaced_file(Post, instance, "cover")
+
+
+# Stored file sizes feed storage usage and cleanup (users/storage.py)
+def _record_size(instance, field, size_field):
+    field_file = getattr(instance, field)
+    if not field_file:
+        setattr(instance, size_field, 0)
+    elif not field_file._committed:  # a newly uploaded file, not yet in storage
+        setattr(instance, size_field, field_file.size)
+
+
+@receiver(pre_save, sender=User)
+def record_avatar_size(sender, instance, **kwargs):
+    _record_size(instance, "avatar", "avatar_size")
+
+
+@receiver(pre_save, sender=Post)
+def record_cover_size(sender, instance, **kwargs):
+    _record_size(instance, "cover", "cover_size")
+
+
+@receiver(pre_save, sender=PostImage)
+def record_post_image_size(sender, instance, **kwargs):
+    _record_size(instance, "image", "size")
+
+
+@receiver(pre_save, sender=PostFile)
+def record_post_file_size(sender, instance, **kwargs):
+    _record_size(instance, "file", "size")
+
+
+@receiver(pre_save, sender=Attachment)
+def record_attachment_size(sender, instance, **kwargs):
+    _record_size(instance, "file", "size")

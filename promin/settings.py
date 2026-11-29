@@ -43,6 +43,14 @@ CSRF_FAILURE_VIEW = "monitoring.views.csrf_failure"
 # Discord webhook for new post announcements; empty = nothing is sent (local, tests)
 DISCORD_NEW_POST_WEBHOOK = os.getenv("DISCORD_NEW_POST_WEBHOOK", "")
 TEST_RUNNER = "promin.test_runner.SafeTestRunner"  # empties the webhook during tests
+
+# Supabase storage limit and automatic cleanup of old post photos (users/storage.py)
+STORAGE_LIMIT_MB = 500
+STORAGE_CLEANUP_START = 0.8  # start removing photos at 80 % of the limit
+STORAGE_CLEANUP_TARGET = 0.7  # ...and stop at 70 %
+STORAGE_CLEANUP_MIN_AGE_DAYS = 365  # never touch posts whose event ended less than a year ago
+STORAGE_CLEANUP_MAX_FILES = 200  # per run, to fit the Vercel function time limit
+CRON_SECRET = os.getenv("CRON_SECRET", "")  # Vercel Cron sends it as "Authorization: Bearer ..."
 LOGIN_REDIRECT_URL = "users:home"
 LOGOUT_REDIRECT_URL = "/"
 

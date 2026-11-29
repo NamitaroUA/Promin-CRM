@@ -1,0 +1,22 @@
+{% extends "admin/base_site.html" %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Домівка</a> › Сховище</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <p>Зайнято <strong>{{ total|floatformat:1 }} МБ</strong> з {{ limit|floatformat:0 }} МБ ({{ percent|floatformat:1 }} %).</p>
+    <table>
+        <thead><tr><th>Категорія</th><th>МБ</th></tr></thead>
+        <tbody>
+            {% for label, value in rows %}<tr><td>{{ label }}</td><td>{{ value|floatformat:1 }}</td></tr>{% endfor %}
+        </tbody>
+    </table>
+    <p>Очищення починається від {{ start|floatformat:0 }} МБ і триває до {{ target|floatformat:0 }} МБ. Видаляються лише фото постів, захід яких закінчився понад {{ min_age_days }} днів тому: спершу галерея, потім обкладинки. Сертифікати й аватари не видаляються.</p>
+    <form method="post" onsubmit="return confirm('Видалити фото найстаріших постів, якщо сховище вище порогу?')">
+        {% csrf_token %}
+        <input type="submit" value="Звільнити місце зараз" class="default">
+    </form>
+</div>
+{% endblock %}

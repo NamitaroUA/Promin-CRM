@@ -21,7 +21,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from users.admin import AttachmentAdminForm
-from users import achievements, decisions
+from users import achievements, decisions, storage
 from users.forms import AttendanceForm
 from users.utils import can_review_post, can_see_phone, is_root_editor
 from django.apps import apps as django_apps
@@ -2711,3 +2711,127 @@ class DeletedPostAdminTests(TestCase):
         self.assertContains(self.client.get(url, {"deleted_at__isempty": "0"}), "Прихований")
         self.assertNotContains(self.client.get(url, {"deleted_at__isempty": "1"}), "Прихований")
         self.assertEqual(self.client.get(reverse("admin:users_post_change", args=[post.pk])).status_code, 200)
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS,
+                   STORAGE_LIMIT_MB=1, STORAGE_CLEANUP_START=0.8, STORAGE_CLEANUP_TARGET=0.7,
+                   STORAGE_CLEANUP_MIN_AGE_DAYS=365, STORAGE_CLEANUP_MAX_FILES=200)
+class StorageCleanupTests(TestCase):
+    """Limit 1 MB: cleanup starts at 838 860 bytes and stops at 734 003."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+
+    def setUp(self):
+        self.now = timezone.now()
+
+    def file(self, size, name="f.png"):
+        return SimpleUploadedFile(name, b"x" * size)
+
+    def make_post(self, title, years_ago, cover=0, images=()):
+        when = self.now - datetime.timedelta(days=int(365 * years_ago))
+        post = Post.objects.create(title=title, author=self.users["author"], starts_at=when, ends_at=when)
+        if cover:
+            post.cover = self.file(cover)
+            post.save()
+        for size in images:
+            PostImage.objects.create(post=post, image=self.file(size))
+        return post
+
+    def certificate(self, size):
+        att = _att(self.users["student"], Post.objects.create(title="Cert", author=self.users["other"]))
+        return Attachment.objects.create(post_attendance=att, file=self.file(size, "c.png"))
+
+    def run_cleanup(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            return storage.cleanup(now=self.now)
+
+    def test_sizes_are_recorded_and_summed(self):
+        post = self.make_post("A", 2, cover=1000, images=(2000, 3000))
+        self.certificate(500)
+        avatar_user = self.users["student2"]
+        avatar_user.avatar = self.file(700, "a.png")
+        avatar_user.save()
+        self.assertEqual(post.cover_size, 1000)
+        self.assertEqual(storage.usage(), {"certificates": 500, "post_photos": 6000, "avatars": 700, "total": 7200})
+
+    def test_below_threshold_nothing_removed(self):
+        self.make_post("A", 3, cover=100_000, images=(300_000,))
+        result = self.run_cleanup()
+        self.assertEqual((result.files, result.freed), (0, 0))
+        self.assertEqual(PostImage.objects.count(), 1)
+
+    def test_oldest_gallery_first_then_covers_and_recent_untouched(self):
+        oldest = self.make_post("Oldest", 4, cover=50_000, images=(60_000, 60_000))
+        older = self.make_post("Older", 3, cover=50_000, images=(150_000,))
+        recent = self.make_post("Recent", 0.5, cover=50_000, images=(400_000,))
+        cert = self.certificate(100_000)
+        # total 920 000 >= start 838 860; oldest gallery frees 120 000 -> 800 000 (above target 734 003),
+        # older gallery frees 150 000 more -> 650 000; the recent post is younger than a year
+        result = self.run_cleanup()
+        self.assertEqual(result.posts, [oldest.pk, older.pk])
+        self.assertFalse(oldest.images.exists())
+        self.assertFalse(older.images.exists())
+        self.assertTrue(Post.objects.get(pk=oldest.pk).cover)  # gallery was enough
+        self.assertEqual(recent.images.count(), 1)
+        self.assertTrue(Attachment.objects.filter(pk=cert.pk).exists())
+        self.assertLessEqual(result.after, storage.limits()["target"])
+        self.assertIsNotNone(Post.objects.get(pk=oldest.pk).media_removed_at)
+        self.assertIsNone(Post.objects.get(pk=recent.pk).media_removed_at)
+
+    def test_covers_removed_when_galleries_are_not_enough_and_error_when_exhausted(self):
+        old = self.make_post("Old", 2, cover=100_000, images=(100_000,))
+        self.certificate(800_000)  # certificates alone stay above the target
+        with self.assertLogs("users.storage", "WARNING") as logs:
+            result = self.run_cleanup()
+        self.assertFalse(Post.objects.get(pk=old.pk).cover)
+        self.assertEqual(result.files, 2)
+        self.assertTrue(result.exhausted)
+        self.assertTrue(any("ERROR" in line and "no more old post photos" in line for line in logs.output))
+        self.assertEqual(Attachment.objects.count(), 1)
+
+    def test_post_page_shows_removed_photos_note(self):
+        post = self.make_post("Old", 2)
+        Post.objects.filter(pk=post.pk).update(media_removed_at=self.now)
+        self.client.force_login(self.users["student"])
+        self.assertContains(self.client.get(reverse("users:post_detail", args=[post.pk])), "Фото видалено, щоб звільнити місце.")
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS, CRON_SECRET="s3cret")
+class StorageEntryPointTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.superuser = User.objects.create_superuser("su", "su@example.com", "x")
+        cls.staff = User.objects.create_user("staff", password="x", is_staff=True)
+
+    def test_cron_requires_secret(self):
+        url = reverse("storage_cleanup_cron")
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.assertEqual(self.client.get(url, HTTP_AUTHORIZATION="Bearer wrong").status_code, 401)
+        with mock.patch("users.storage.cleanup", return_value=storage.CleanupResult(before=10, after=10)) as cleanup:
+            response = self.client.get(url, HTTP_AUTHORIZATION="Bearer s3cret")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["freed"], 0)
+        cleanup.assert_called_once()
+
+    @override_settings(CRON_SECRET="")
+    def test_cron_closed_without_configured_secret(self):
+        response = self.client.get(reverse("storage_cleanup_cron"), HTTP_AUTHORIZATION="Bearer ")
+        self.assertEqual(response.status_code, 401)
+
+    def test_admin_page_superuser_only(self):
+        url = reverse("admin_storage")
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("admin:index")), url)
+        self.client.force_login(self.superuser)
+        self.assertContains(self.client.get(reverse("admin:index")), url)
+        page = self.client.get(url)
+        self.assertContains(page, "Зайнято")
+        self.assertContains(page, "Звільнити місце зараз")
+        with mock.patch("users.storage.cleanup", return_value=storage.CleanupResult(before=0, after=0)) as cleanup:
+            response = self.client.post(url, follow=True)
+        cleanup.assert_called_once()
+        self.assertContains(response, "Нічого не видалено")

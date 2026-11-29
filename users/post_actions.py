@@ -18,7 +18,7 @@ def remove_post_media(post, gallery=True, cover=True):
                 attached.delete()
         if cover and post.cover:
             post.cover = None
-            post.save(update_fields=["cover"])
+            post.save(update_fields=["cover", "cover_size"])
 
 
 def soft_delete_post(post, user):

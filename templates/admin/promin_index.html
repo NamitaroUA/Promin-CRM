@@ -1,0 +1,6 @@
+{% extends "admin/index.html" %}
+
+{% block content %}
+{% if request.user.is_superuser %}<p><a href="{% url 'admin_storage' %}">Сховище: зайняте місце й очищення старих фото</a></p>{% endif %}
+{{ block.super }}
+{% endblock %}

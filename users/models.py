@@ -46,6 +46,7 @@ class User(AbstractUser):
     group = models.CharField(max_length=10, blank=True, verbose_name="Група")
 
     avatar = models.ImageField(upload_to=TimestampedName("avatars", by_month=False), null=True, blank=True, verbose_name="Фото профілю")
+    avatar_size = models.PositiveIntegerField(default=0, editable=False, verbose_name="Розмір фото, байт")
     description = models.TextField(blank=True, verbose_name="Опис")
 
 
@@ -88,6 +89,9 @@ class Post(models.Model):
     starts_at = models.DateTimeField(null=True, blank=True, verbose_name="Початок заходу")
     ends_at = models.DateTimeField(null=True, blank=True, verbose_name="Кінець заходу")
     cover = models.ImageField(upload_to=TimestampedName("posts/covers"), null=True, blank=True, verbose_name="Обкладинка")
+    cover_size = models.PositiveIntegerField(default=0, editable=False, verbose_name="Розмір обкладинки, байт")
+    # Set when storage cleanup removed the photos of this old post (users/storage.py)
+    media_removed_at = models.DateTimeField(null=True, blank=True, verbose_name="Фото видалено для звільнення місця")
     # Soft delete: requests, their history and PR stay; see users/post_actions.py
     deleted_at = models.DateTimeField(null=True, blank=True, db_index=True, verbose_name="Видалено")
     deleted_by = models.ForeignKey(User, null=True, blank=True, on_delete=SET_NULL, related_name="+", verbose_name="Ким видалено")
@@ -103,11 +107,13 @@ class Post(models.Model):
 class PostImage(models.Model):
     post = models.ForeignKey(Post, on_delete=CASCADE, related_name="images")
     image = models.ImageField(upload_to=TimestampedName("posts/images"), verbose_name="Зображення")
+    size = models.PositiveIntegerField(default=0, editable=False, verbose_name="Розмір, байт")
     last_edit = models.DateTimeField(auto_now=True, verbose_name="Оновлено")
 
 class PostFile(models.Model):
     post = models.ForeignKey(Post, on_delete=CASCADE, related_name="files")
     file = models.FileField(upload_to=TimestampedName("posts/files"), verbose_name="Файл")
+    size = models.PositiveIntegerField(default=0, editable=False, verbose_name="Розмір, байт")
     last_edit = models.DateTimeField(auto_now=True, verbose_name="Оновлено")
 
 class PostAttendance(models.Model):
@@ -169,6 +175,7 @@ class AttendanceEvent(models.Model):
 class Attachment(models.Model):
     post_attendance = models.ForeignKey(PostAttendance, on_delete=CASCADE, related_name="attachments")
     file = models.FileField(upload_to=TimestampedName("attachments"), verbose_name="Файл")
+    size = models.PositiveIntegerField(default=0, editable=False, verbose_name="Розмір, байт")
     last_edit = models.DateTimeField(auto_now=True, verbose_name="Оновлено")
 
     IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}

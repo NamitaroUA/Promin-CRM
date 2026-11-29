@@ -17,6 +17,10 @@ Including another URLconf
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.views import LoginView
+
+from users import storage_views
+
+admin.site.index_template = "admin/promin_index.html"
 from django.urls import include, path
 from django.conf.urls.static import static
 
@@ -26,6 +30,8 @@ urlpatterns = [
     path("accounts/login/", LoginView.as_view(redirect_authenticated_user=True), name="login"),
     path("accounts/", include("django.contrib.auth.urls")),
     path("dashboard/", include("users.urls")),
+    path('admin/storage/', admin.site.admin_view(storage_views.admin_storage), name='admin_storage'),
+    path('internal/storage-cleanup/', storage_views.cron_cleanup, name='storage_cleanup_cron'),
     path('admin/', admin.site.urls),
 ]
 
