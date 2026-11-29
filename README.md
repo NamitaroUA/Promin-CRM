@@ -16,7 +16,8 @@ The interface is meant to be simple and clear for every generation. The site is 
 
 ### Public part
 - Home page and "About" page.
-- Log in, log out and password change (standard Django authentication).
+- Log in, log out and password change (standard Django authentication). Signed-in users who open the login page go straight to the dashboard.
+- A page in Ukrainian with a retry button instead of the raw "403 Forbidden" when a form's CSRF check fails.
 
 ### User dashboard (`/dashboard/`)
 - **Home overview:** greeting, current semester, PR for the semester and all time, latest approved achievements, new posts; for reviewers also requests awaiting a decision and upcoming events.
@@ -71,6 +72,7 @@ The interface is meant to be simple and clear for every generation. The site is 
 promin/      project settings, root URLs
 frontpage/   public pages (home, "About")
 users/       users, dashboard, posts, participation requests
+monitoring/  error log: warnings and errors stored in the database
   models.py        User, Post, PostAttendance, Attachment
   views.py         dashboard, posts, requests, review page
   forms.py         PostForm, AttendanceForm
@@ -85,12 +87,16 @@ templates/   login and password change pages
 - Users are created by an administrator in the admin (`/admin/`).
 - The **Editor** (publishing posts) and **Root Editor** (reviewing any request) roles are assigned in the user's "Groups" field. Both groups are created automatically by the migrations.
 
+### Error log
+- Warnings, server errors and CSRF failures are stored in the database for 30 days (Vercel's free plan keeps runtime logs for one hour). Each entry has the time, source, message, traceback, address, user and browser; request bodies, cookies and IP addresses are not stored.
+- Superusers read it in the admin under "Моніторинг → Журнал помилок" (read-only).
+
 ## Tests
 
 For the developer:
 
 ```bash
-python manage.py test users
+python manage.py test users monitoring
 ```
 
 The tests use a temporary database and in-memory storage, so nothing is uploaded to Supabase.
