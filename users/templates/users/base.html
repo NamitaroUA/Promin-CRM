@@ -29,7 +29,7 @@
             <a href="{% url 'users:profile' pk=user.pk %}"{% if nav_current == "profile" %} aria-current="page"{% endif %} class="nav-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>Профіль</a>
         </div>
         <div class="app__footer">
-            <a href="{% url 'index' %}" class="btn">Сайт</a>
+            <a href="{% url 'frontpage:index' %}" class="btn">Сайт</a>
             {% if user.is_staff %}<a href="{% url 'admin:index' %}" class="btn">Адмін</a>{% endif %}
             <form method="post" action="{% url 'logout' %}">
                 {% csrf_token %}

@@ -2281,6 +2281,16 @@ class DashboardMenuTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.client.get(reverse("users:home")).status_code, 302)
 
+    def test_site_and_admin_links(self):
+        nav, _ = self.current("student", reverse("users:home"))
+        self.assertIn(f'href="{reverse("frontpage:index")}"', nav)
+        self.assertNotIn(reverse("admin:index"), nav)
+        staff = self.users["student"]
+        staff.is_staff = True
+        staff.save()
+        nav, _ = self.current("student", reverse("users:home"))
+        self.assertIn(f'href="{reverse("admin:index")}"', nav)
+
     def test_badge_only_for_reviewers_with_pending(self):
         nav, _ = self.current("author", reverse("users:home"))
         self.assertIn('<span class="nav-badge">1</span>', nav)
