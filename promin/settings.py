@@ -38,6 +38,7 @@ DEBUG = os.getenv('DEBUG', 'False') == 'True'
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1,.vercel.app').split(',')
 
 LOGIN_URL = "login"
+CSRF_FAILURE_VIEW = "monitoring.views.csrf_failure"
 LOGIN_REDIRECT_URL = "users:home"
 LOGOUT_REDIRECT_URL = "/"
 

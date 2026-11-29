@@ -1,0 +1,24 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Сторінку потрібно оновити</title>
+    <link rel="stylesheet" href="{% static 'css/login.css' %}">
+</head>
+<body>
+    <div class="login-image"></div>
+
+    <a class="btn-return" href="{% url 'frontpage:index' %}">До головної</a>
+
+    <div class="main-content">
+        <h2 class="title">Сторінку потрібно оновити</h2>
+        <form method="get" action="{{ retry_path }}" class="form-container">
+            <p>Форма застаріла або браузер не передав потрібні дані. Натисніть кнопку нижче й спробуйте ще раз.</p>
+            {% for name, values in retry_params %}{% for value in values %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}{% endfor %}
+            <div class="btn-container"><button type="submit">Спробувати знову</button></div>
+        </form>
+    </div>
+</body>
+</html>

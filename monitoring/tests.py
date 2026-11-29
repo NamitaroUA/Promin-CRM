@@ -124,3 +124,22 @@ class RequestLoggingTests(TestCase):
             self.assertEqual(self.client.get("/missing/").status_code, 404)
             self.assertEqual(self.client.get("/bad/").status_code, 400)
         self.assertFalse(ErrorLog.objects.exists())
+
+
+@override_settings(PASSWORD_HASHERS=FAST_HASHERS)
+class CsrfFailurePageTests(TestCase):
+    def setUp(self):
+        DatabaseHandler._recent.clear()
+        self.client = Client(enforce_csrf_checks=True)
+
+    def test_friendly_page_with_retry_and_logged_reason(self):
+        url = reverse("login") + "?next=/dashboard/posts/"
+        with mock.patch("sys.stderr", new_callable=io.StringIO):
+            response = self.client.post(url, {"username": "x", "password": "y"})
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "Сторінку потрібно оновити", status_code=403)
+        self.assertContains(response, f'action="{reverse("login")}"', status_code=403)
+        self.assertContains(response, '<input type="hidden" name="next" value="/dashboard/posts/">', status_code=403)
+        entry = ErrorLog.objects.get()
+        self.assertEqual(entry.logger, "django.security.csrf")
+        self.assertIn("CSRF", entry.message)
