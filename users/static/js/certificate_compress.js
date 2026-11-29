@@ -285,6 +285,17 @@ export function attachCompressor(input) {
   let latest = 0;
   const submitButtons = () => (input.form ? [...input.form.querySelectorAll('[type="submit"], button:not([type])')] : []);
 
+  // A "multiple" input adds each new selection to the files chosen before instead of
+  // replacing them; `kept` holds the already compressed files of earlier selections.
+  const accumulate = input.multiple;
+  let kept = [];
+  let busy = false;
+  const setFiles = (list) => {
+    const dt = new DataTransfer();
+    list.forEach((f) => dt.items.add(f));
+    input.files = dt.files;
+  };
+
   // Chosen (not yet submitted) files, each with a button that takes it out of the input.
   const picked = document.createElement("div");
   picked.className = "picked";
@@ -314,6 +325,7 @@ export function attachCompressor(input) {
       remove.className = "picked__remove";
       remove.textContent = "×";
       remove.setAttribute("aria-label", `Прибрати ${f.name}`);
+      remove.disabled = busy;
       remove.addEventListener("click", () => removeAt(i));
       item.append(remove);
       picked.append(item);
@@ -321,10 +333,10 @@ export function attachCompressor(input) {
     input.dispatchEvent(new CustomEvent("compress:files", { bubbles: true }));
   };
   const removeAt = (index) => {
+    if (busy) return;
     latest++; // drops a compression that may still be running
-    const dt = new DataTransfer();
-    [...input.files].forEach((f, j) => { if (j !== index) dt.items.add(f); });
-    input.files = dt.files;
+    setFiles([...input.files].filter((f, j) => j !== index));
+    kept = [...input.files];
     submitButtons().forEach((b) => { b.disabled = false; });
     if (avatarMode) showPreview(input.files[0] || null);
     show("");
@@ -336,6 +348,14 @@ export function attachCompressor(input) {
     const file = files[0];
     const id = ++latest;
     const buttons = submitButtons();
+    if (accumulate) {
+      busy = false;
+      setFiles([...kept, ...files]); // a cancelled dialog (no files) keeps the earlier ones
+      if (!file) {
+        renderPicked();
+        return;
+      }
+    }
     renderPicked();
     if (!file) {
       buttons.forEach((b) => { b.disabled = false; }); // cancels any compression still running
@@ -347,13 +367,15 @@ export function attachCompressor(input) {
     try {
       if (imageMode) {
         const results = [];
+        busy = accumulate;
+        renderPicked();
         for (const f of files) {
           results.push(await compressPostImage(f));
           if (id !== latest) return;
         }
-        const dt = new DataTransfer();
-        results.forEach((r) => dt.items.add(r.file));
-        input.files = dt.files;
+        busy = false;
+        setFiles(accumulate ? [...kept, ...results.map((r) => r.file)] : results.map((r) => r.file));
+        if (accumulate) kept = [...input.files];
         const before = results.reduce((sum, r) => sum + r.originalSize, 0);
         const after = results.reduce((sum, r) => sum + r.file.size, 0);
         show(`Готово: ${results.length} фото, ${formatSize(before)} → ${formatSize(after)}`);
@@ -382,7 +404,9 @@ export function attachCompressor(input) {
     } catch (err) {
       if (id !== latest) return;
       console.error(err);
-      input.value = "";
+      busy = false;
+      if (accumulate) setFiles(kept); // earlier selections stay, only the failed one is dropped
+      else input.value = "";
       if (avatarMode) showPreview(null);
       renderPicked();
       show(err.message || "Не вдалося обробити файл.", true);
