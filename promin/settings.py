@@ -171,3 +171,25 @@ STORAGES = {
         "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
     },
 }
+
+# Warnings and errors also go to the monitoring.ErrorLog table (Vercel Hobby keeps logs for 1 hour)
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {
+        "request_errors_only": {"()": "monitoring.handlers.RequestErrorsOnly"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler"},
+        "error_log": {
+            "class": "monitoring.handlers.DatabaseHandler",
+            "level": "WARNING",
+            "filters": ["request_errors_only"],
+        },
+    },
+    "root": {"handlers": ["console", "error_log"], "level": "WARNING"},
+    "loggers": {
+        # SQL logging must never be written back to the database
+        "django.db.backends": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+    },
+}
