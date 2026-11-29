@@ -115,12 +115,14 @@ def period_bounds(filters):
 
 
 def scope_queryset(user, scope):
-    """Requests visible to the user: scope "mine" or "reviews" (own posts, all for Root Editor)."""
+    """Requests visible to the user: scope "mine" or "reviews" (others' requests under own posts, under all posts for Root Editor)."""
     qs = PostAttendance.objects.annotate(
         effective_at=Coalesce("approved_at", "created_at")
     )
     if scope == "mine":
         return qs.filter(user=user)
+    # Own requests live only in "mine": nobody reviews their own request
+    qs = qs.exclude(user=user)
     if is_root_editor(user):
         return qs
     return qs.filter(post__author=user)
@@ -237,6 +239,7 @@ def event_options(user):
 
 def pending_count(user):
     """Pending requests the user can decide on (0 for non-reviewers); one COUNT query."""
+    pending = PostAttendance.objects.filter(status="pending").exclude(user=user)
     if is_root_editor(user):
-        return PostAttendance.objects.filter(status="pending").count()
-    return PostAttendance.objects.filter(status="pending", post__author=user).count()
+        return pending.count()
+    return pending.filter(post__author=user).count()

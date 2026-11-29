@@ -499,7 +499,8 @@ class AttendanceViewTests(TestCase):
         self.make_attendance(user=self.root, post=self.other_post)
         self.client.force_login(self.root)
         response = self.client.get(self.detail_url(self.other_post))
-        self.assertContains(response, "Заявки на участь (1)")
+        self.assertContains(response, "Заявки на участь (0)")
+        self.assertContains(response, "Ваша заявка")
         self.assertNotContains(response, "Підтвердити")
 
 
@@ -2361,3 +2362,23 @@ class FeedPaginationTests(TestCase):
         for page in ("abc", "999", "-1"):
             response = self.client.get(reverse("users:posts"), {"page": page})
             self.assertEqual(response.status_code, 200, page)
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class OwnRequestNotInReviewsTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+        cls.post = Post.objects.create(title="Чужий пост", author=cls.users["author"])
+        cls.own = _att(cls.users["root"], cls.post)
+        cls.other = _att(cls.users["student"], cls.post)
+
+    def test_root_reviews_exclude_own_request(self):
+        root = self.users["root"]
+        self.assertEqual(achievements.pending_count(root), 1)
+        self.assertEqual(list(achievements.scope_queryset(root, "reviews")), [self.other])
+        self.assertEqual(list(achievements.scope_queryset(root, "mine")), [self.own])
+        self.client.force_login(root)
+        response = self.client.get(reverse("users:post_detail", args=[self.post.pk]))
+        self.assertEqual(list(response.context["attendances"]), [self.other])
+        self.assertContains(response, "Ваша заявка")

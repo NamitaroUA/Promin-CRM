@@ -194,7 +194,8 @@ def _post_detail_context(request, post, form=None):
     if can_review:
         # Pending first, then rejected, then approved; oldest first within a group
         attendances = (
-            post.attendances.select_related("user")
+            post.attendances.exclude(user=request.user)  # own request is shown in its own card
+            .select_related("user")
             .prefetch_related("attachments")
             .annotate(
                 status_order=Case(
