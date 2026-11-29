@@ -39,6 +39,9 @@ ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1,.vercel.app').sp
 
 LOGIN_URL = "login"
 CSRF_FAILURE_VIEW = "monitoring.views.csrf_failure"
+
+# Discord webhook for new post announcements; empty = nothing is sent (local, tests)
+DISCORD_NEW_POST_WEBHOOK = os.getenv("DISCORD_NEW_POST_WEBHOOK", "")
 LOGIN_REDIRECT_URL = "users:home"
 LOGOUT_REDIRECT_URL = "/"
 

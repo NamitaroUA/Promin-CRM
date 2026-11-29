@@ -2,7 +2,7 @@ from .utils import is_editor, is_root_editor, can_review_post, can_see_phone, se
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from .reputation import current_semester, reputation_summary
-from . import achievements, decisions, feed
+from . import achievements, decisions, feed, notifications
 from .forms import ApproveForm, AttendanceForm, ChangeReputationForm, PostForm, ProfileForm, RejectForm
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
@@ -238,7 +238,9 @@ def post_new(request):
         form = PostForm(request.POST, request.FILES)
         if form.is_valid():
             form.instance.author = request.user
-            form.save()
+            post = form.save()
+            post_url = request.build_absolute_uri(reverse("users:post_detail", args=[post.pk]))
+            transaction.on_commit(lambda: notifications.notify_new_post(post, post_url))
             return redirect('users:posts')
     else:    
         form = PostForm()

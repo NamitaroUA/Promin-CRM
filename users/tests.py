@@ -1,6 +1,8 @@
 import datetime
 import io
+import json
 import re
+import urllib.error
 from unittest import mock
 
 from PIL import Image
@@ -2484,3 +2486,79 @@ class FeedFilterTests(TestCase):
             Post.objects.create(title=f"Хакатон {i}", author=self.users["author"])
         response = self.client.get(reverse("users:posts"), {"q": "Хакатон", "sort": "old"})
         self.assertContains(response, "?q=%D0%A5%D0%B0%D0%BA%D0%B0%D1%82%D0%BE%D0%BD&amp;sort=old&amp;page=2")
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS,
+                   DISCORD_NEW_POST_WEBHOOK="https://discord.test/api/webhooks/1/secret-token")
+class DiscordNotificationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+
+    def setUp(self):
+        self.client.force_login(self.users["author"])
+        patcher = mock.patch("users.notifications.urllib.request.urlopen")
+        self.urlopen = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def create(self, **extra):
+        data = {"title": "Хакатон @everyone", "post_type": "event", "description": "Опис " * 100,
+                "starts_at": "2026-12-05T10:00", "ends_at": "2026-12-05T18:00", **extra}
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(reverse("users:post_new"), data)
+
+    def sent(self):
+        self.assertEqual(self.urlopen.call_count, 1)
+        request = self.urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "https://discord.test/api/webhooks/1/secret-token")
+        self.assertEqual(self.urlopen.call_args.kwargs["timeout"], 5)
+        self.assertTrue(request.get_header("User-agent").startswith("DiscordBot"))
+        return request
+
+    def test_text_announcement(self):
+        response = self.create()
+        self.assertRedirects(response, reverse("users:posts"))
+        post = Post.objects.get()
+        request = self.sent()
+        self.assertEqual(request.get_header("Content-type"), "application/json")
+        payload = json.loads(request.data)
+        self.assertEqual(payload["allowed_mentions"], {"parse": []})
+        embed = payload["embeds"][0]
+        self.assertEqual(embed["title"], "Хакатон @everyone")
+        self.assertEqual(embed["url"], "http://testserver" + reverse("users:post_detail", args=[post.pk]))
+        self.assertLessEqual(len(embed["description"]), 300)
+        self.assertNotIn("image", embed)
+        fields = {f["name"]: f["value"] for f in embed["fields"]}
+        self.assertEqual(fields, {"Тип": "Подія", "Коли": "5 грудня 2026, 10:00–18:00", "Автор": "Автор Анна"})
+
+    def test_cover_is_attached_as_file(self):
+        self.create(cover=SimpleUploadedFile("обкладинка.png", _image_bytes("PNG"), content_type="image/png"))
+        request = self.sent()
+        self.assertTrue(request.get_header("Content-type").startswith("multipart/form-data; boundary="))
+        self.assertIn(b'name="files[0]"; filename="cover.png"', request.data)
+        self.assertIn(b"Content-Type: image/png", request.data)
+        self.assertIn(b'"image": {"url": "attachment://cover.png"}', request.data)
+
+    @override_settings(DISCORD_NEW_POST_WEBHOOK="")
+    def test_nothing_sent_without_webhook(self):
+        self.create()
+        self.assertTrue(Post.objects.exists())
+        self.urlopen.assert_not_called()
+
+    def test_nothing_sent_on_edit_or_invalid_form(self):
+        post = Post.objects.create(title="Старий", author=self.users["author"], starts_at=timezone.now())
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("users:post_edit", args=[post.pk]),
+                             {"title": "Новий", "post_type": "event", "starts_at": "2026-12-05T10:00"})
+            self.client.post(reverse("users:post_new"), {"title": "", "post_type": "event"})
+        self.urlopen.assert_not_called()
+
+    def test_failure_keeps_post_and_hides_webhook(self):
+        self.urlopen.side_effect = urllib.error.HTTPError(
+            "https://discord.test/api/webhooks/1/secret-token", 429, "Too Many Requests", {}, None)
+        with self.assertLogs("users.notifications", "WARNING") as logs:
+            response = self.create()
+        self.assertRedirects(response, reverse("users:posts"))
+        self.assertTrue(Post.objects.exists())
+        self.assertIn("HTTP 429", logs.output[0])
+        self.assertNotIn("secret-token", logs.output[0])
