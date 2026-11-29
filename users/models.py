@@ -66,7 +66,7 @@ class Post(models.Model):
         ('art', 'Творча діяльність')
     ]
 
-    title = models.CharField(max_length=150, verbose_name="Назва посту")
+    title = models.CharField(max_length=100, verbose_name="Назва посту")
     description = models.TextField(blank=True, verbose_name="Опис")
     author = models.ForeignKey(User, null=True, on_delete=SET_NULL)
     
