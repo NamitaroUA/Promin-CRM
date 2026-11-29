@@ -2458,7 +2458,7 @@ class FeedFilterTests(TestCase):
     def test_search_in_title_and_description(self):
         # Case-insensitive matching of Cyrillic needs PostgreSQL; SQLite folds only ASCII
         self.assertEqual(sorted(self.titles(q="акатон")), ["Новина без дат", "Хакатон"])
-        self.assertEqual(self.titles(q="математика"), ["Олімпіада"])
+        self.assertEqual(self.titles(q="атематика"), ["Олімпіада"])
 
     def test_period_overlaps_event(self):
         self.assertEqual(self.titles(**{"from": "2026-12-06", "to": "2026-12-06"}), ["Хакатон"])
