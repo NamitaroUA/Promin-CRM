@@ -4,6 +4,7 @@
     <div class="list-row__body">
         <a href="{% url 'users:attendance_detail' att.pk %}" class="list-row__title">{{ att.user.last_name }} {{ att.user.first_name }}{% if show_post %}<span class="list-row__post"> · {{ att.post.title }}</span>{% endif %}</a>
         <p>{{ att.description }}</p>
+        {% include "users/includes/review_note.html" %}
         {% if att.review_comment %}<p class="text-danger">Причина відхилення: {{ att.review_comment }}</p>{% endif %}
         <span class="muted small">{{ att.created_at|date:"j E Y, H:i" }}</span>
     </div>

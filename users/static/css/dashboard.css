@@ -202,6 +202,7 @@ a.stat:hover { color: inherit; box-shadow: 0 4px 18px rgba(16, 24, 22, 0.14); }
 .list-row__title { font-size: 15px; font-weight: 600; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
 a.list-row__title:hover { color: var(--primary); }
 .list-row__post { font-weight: 500; color: var(--primary); }
+p.review-note { margin: 0; font-size: 13px; font-style: italic; color: var(--success); overflow-wrap: anywhere; }
 .list-row__meta { font-size: 13px; font-weight: 500; color: var(--primary); text-decoration: none; overflow-wrap: anywhere; }
 .list-row__aside { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
 .list-group { padding: 14px 16px 4px; font-size: 13px; font-weight: 600; color: var(--muted); border-top: 1px solid var(--line); }

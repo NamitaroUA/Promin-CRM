@@ -42,6 +42,7 @@
             <a href="{% url 'users:attendance_detail' att.pk %}" class="list-row__title">{{ att.post.title }}</a>
             <span class="list-row__meta">{{ att.post.get_post_type_display }}{% if att.post.starts_at %} · {% include "users/includes/event_dates.html" with post=att.post %}{% endif %}</span>
             {% if att.description %}<p>{{ att.description }}</p>{% endif %}
+            {% include "users/includes/review_note.html" %}
             {% if att.status == "rejected" and att.review_comment %}<p class="text-danger">Причина відхилення: {{ att.review_comment }}</p>{% endif %}
         </div>
         <div class="list-row__aside">

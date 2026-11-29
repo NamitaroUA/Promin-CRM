@@ -2382,3 +2382,45 @@ class OwnRequestNotInReviewsTests(TestCase):
         response = self.client.get(reverse("users:post_detail", args=[self.post.pk]))
         self.assertEqual(list(response.context["attendances"]), [self.other])
         self.assertContains(response, "Ваша заявка")
+
+
+@override_settings(STORAGES=IN_MEMORY_STORAGES, PASSWORD_HASHERS=FAST_HASHERS)
+class ReviewNoteTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.users = _mk_users()
+        cls.post = Post.objects.create(title="Захід", author=cls.users["author"])
+
+    def setUp(self):
+        self.att = _att(self.users["student"], self.post)
+
+    def note(self):
+        return achievements.with_review_note(PostAttendance.objects.filter(pk=self.att.pk)).get().review_note
+
+    def test_latest_comment_of_current_approval(self):
+        decisions.approve(self.att, self.users["author"], 10, "Капітан команди, перше місце у фіналі")
+        self.assertEqual(self.note(), "Капітан команди, перше місце у фіналі")
+        decisions.change_reputation(self.att, self.users["author"], 15, "")
+        self.assertEqual(self.note(), "Капітан команди, перше місце у фіналі")
+        decisions.change_reputation(self.att, self.users["author"], 20, "Перемога")
+        self.assertEqual(self.note(), "Перемога")
+
+    def test_old_cycle_comment_is_not_reused(self):
+        decisions.approve(self.att, self.users["author"], 10, "Старий коментар")
+        decisions.reject(self.att, self.users["author"], "Чужий сертифікат")
+        self.att.refresh_from_db()
+        PostAttendance.objects.filter(pk=self.att.pk).update(approved_at=None)
+        self.att.refresh_from_db()
+        with mock.patch("django.utils.timezone.now", return_value=timezone.now() + datetime.timedelta(seconds=5)):
+            decisions.approve(self.att, self.users["author"], 5, "")
+        self.assertIsNone(self.note())
+
+    def test_shown_truncated_on_pages(self):
+        decisions.approve(self.att, self.users["author"], 10, "Капітан команди, перше місце у фіналі")
+        short = "«Капітан команди, перше м…»"
+        self.client.force_login(self.users["student"])
+        for url in (reverse("users:achievements"), reverse("users:post_detail", args=[self.post.pk]),
+                    reverse("users:profile", args=[self.users["student"].pk])):
+            self.assertContains(self.client.get(url), short, msg_prefix=url)
+        self.client.force_login(self.users["author"])
+        self.assertContains(self.client.get(reverse("users:achievements"), {"status": "all"}), short)

@@ -128,7 +128,7 @@ def profile(request, pk):
     counts = achievements.status_counts(attendances)
     # Other people see only approved requests
     visible = attendances if is_own else attendances.filter(status="approved")
-    visible = visible.select_related("post").prefetch_related("attachments").order_by(
+    visible = achievements.with_review_note(visible).select_related("post").prefetch_related("attachments").order_by(
         Coalesce("approved_at", "created_at").desc(), "-id"
     )
     # Approved participations per post type, for the "directions" bars
@@ -177,7 +177,7 @@ def _post_detail_context(request, post, form=None):
     """Context for post_detail.html (also used to re-render it with a bound form)."""
     can_review = can_review_post(request.user, post)
     my_attendance = (
-        PostAttendance.objects.filter(user=request.user, post=post)
+        achievements.with_review_note(PostAttendance.objects.filter(user=request.user, post=post))
         .prefetch_related("attachments")
         .first()
     )
@@ -194,7 +194,7 @@ def _post_detail_context(request, post, form=None):
     if can_review:
         # Pending first, then rejected, then approved; oldest first within a group
         attendances = (
-            post.attendances.exclude(user=request.user)  # own request is shown in its own card
+            achievements.with_review_note(post.attendances.exclude(user=request.user))  # own request has its own card
             .select_related("user")
             .prefetch_related("attachments")
             .annotate(

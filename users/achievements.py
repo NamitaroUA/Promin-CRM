@@ -5,10 +5,10 @@ otherwise the creation date. Periods and grouping use this date.
 """
 from itertools import groupby
 
-from django.db.models import Count, Min, Q, Sum
+from django.db.models import Count, Min, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 
-from .models import Post, PostAttendance, User
+from .models import AttendanceEvent, Post, PostAttendance, User
 from .reputation import Semester, academic_year_range, current_semester, semester_for
 from .utils import is_editor, is_root_editor
 
@@ -148,10 +148,25 @@ def filter_queryset(qs, filters, with_status=True):
     return qs
 
 
+def with_review_note(qs):
+    """Annotate `review_note`: the reviewer's latest comment on the current approval (or None)."""
+    note = (
+        AttendanceEvent.objects.filter(
+            attendance=OuterRef("pk"),
+            action__in=("approved", "pr_changed"),
+            created_at__gte=OuterRef("approved_at"),
+        )
+        .exclude(comment="")
+        .order_by("-created_at", "-id")
+        .values("comment")[:1]
+    )
+    return qs.annotate(review_note=Subquery(note))
+
+
 def listing(qs, filters):
     """Filtered requests, newest first, with everything the rows need preloaded."""
     return (
-        filter_queryset(qs, filters)
+        with_review_note(filter_queryset(qs, filters))
         .select_related("user", "post")
         .prefetch_related("attachments")
         .order_by("-effective_at", "-id")

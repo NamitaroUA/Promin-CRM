@@ -1,0 +1,1 @@
+{% if att.status == "approved" and att.review_note %}<p class="review-note" title="{{ att.review_note }}">«{{ att.review_note|truncatechars:25 }}»</p>{% endif %}
