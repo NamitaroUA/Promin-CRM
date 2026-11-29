@@ -26,6 +26,7 @@ The interface is meant to be simple and clear for every generation. The site is 
 - **Profiles:** avatar (compressed in the browser), an "about" text and activity directions (approved participations per post type). The avatar and text are editable by the owner. The phone number is visible only to the owner and teachers; other users see only approved achievements.
 - **Post feed.** Users in the **Editor** group create and edit posts. Only the author of a post can edit it. A post can have event start and end dates, a cover image and up to 10 gallery images, compressed in the browser to ≤ 100 KB.
 - **Uploads:** a chosen photo or file can be removed before the form is saved.
+- **Discord announcements:** when a post is published through the site form, a message with its title, link, type, dates, author and cover is sent to a Discord channel. The webhook is set in the `DISCORD_NEW_POST_WEBHOOK` environment variable; without it nothing is sent. Mentions are disabled, and a failed announcement never affects the post.
 - **Help page:** FAQ edited in the admin, tabs per role, search, an explanation of PR and a contact email.
 
 ### Reputation (PR)
