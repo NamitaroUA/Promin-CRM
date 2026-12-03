@@ -2441,6 +2441,9 @@ class FeedFilterTests(TestCase):
                                     starts_at=day(5), ends_at=day(6))
         cls.b = Post.objects.create(title="Олімпіада", description="Математика", author=author, starts_at=day(10))
         cls.c = Post.objects.create(title="Новина без дат", description="Про хакатон", author=author)
+        # Fixed publication dates, so the order does not depend on today's date
+        Post.objects.filter(pk=cls.a.pk).update(created_at=timezone.make_aware(datetime.datetime(2026, 11, 1, 10, 0)))
+        Post.objects.filter(pk=cls.b.pk).update(created_at=timezone.make_aware(datetime.datetime(2026, 11, 2, 10, 0)))
         Post.objects.filter(pk=cls.c.pk).update(created_at=day(1))
 
     def setUp(self):
